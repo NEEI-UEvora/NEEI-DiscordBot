@@ -101,7 +101,7 @@ func initTicketMessage(s *discordgo.Session, description string, channelID strin
 	}
 
 	// Agora juntamos embed e button para enviar
-	s.ChannelMessageSendComplex(channelID, &discordgo.MessageSend{
+	_, err := s.ChannelMessageSendComplex(channelID, &discordgo.MessageSend{
 		Content: "@here",
 		Embeds:  []*discordgo.MessageEmbed{embed},
 		Components: []discordgo.MessageComponent{
@@ -110,7 +110,9 @@ func initTicketMessage(s *discordgo.Session, description string, channelID strin
 			},
 		},
 	})
-
+	if err != nil {
+		log.Error().Err(err).Str("channel", channelID).Msg("Erro ao enviar mensagem inicial do ticket.")
+	}
 }
 
 func ticketExists(s *discordgo.Session, guildID, categoryID string, userName string) (bool, error) {

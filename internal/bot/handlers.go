@@ -150,7 +150,7 @@ func handleButtonInteraction(s *discordgo.Session, i *discordgo.InteractionCreat
 
 	switch data.CustomID {
 	case "ticketCreateButton":
-		s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
+		err := s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
 			Type: discordgo.InteractionResponseModal,
 			Data: &discordgo.InteractionResponseData{
 				CustomID: "ticketCreationModal",
@@ -172,6 +172,9 @@ func handleButtonInteraction(s *discordgo.Session, i *discordgo.InteractionCreat
 				},
 			},
 		})
+		if err != nil {
+			log.Error().Err(err).Msg("Erro ao abrir modal de criação de ticket.")
+		}
 	case "ticketCloseButton":
 		_, err := s.ChannelDelete(i.ChannelID)
 		if err != nil {
@@ -249,12 +252,18 @@ func handleLinksNavigation(s *discordgo.Session, i *discordgo.InteractionCreate,
 
 	// Extrai o índice atual do CustomID (ex: "links_next_0" -> 0)
 	var currentIndex int
+	var err error
 	if strings.HasPrefix(data.CustomID, "links_next_") {
-		fmt.Sscanf(data.CustomID, "links_next_%d", &currentIndex)
+		_, err = fmt.Sscanf(data.CustomID, "links_next_%d", &currentIndex)
 		currentIndex++
 	} else {
-		fmt.Sscanf(data.CustomID, "links_prev_%d", &currentIndex)
+		_, err = fmt.Sscanf(data.CustomID, "links_prev_%d", &currentIndex)
 		currentIndex--
+	}
+	if err != nil {
+		logger.Error().Err(err).Str("customID", data.CustomID).Msg("CustomID de navegação inválido.")
+		commands.SendEphemeral(s, i, "❌ Erro ao navegar nos links.")
+		return
 	}
 
 	// Lê as mensagens do canal de links
