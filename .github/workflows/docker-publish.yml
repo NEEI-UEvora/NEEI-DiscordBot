@@ -3,10 +3,20 @@ name: Docker Publish
 on:
   release:
     types: [ published ]
+  # Used by release.yml, the release button
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+      dry_run:
+        type: boolean
+        default: false
 
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
+  TAG: ${{ inputs.tag || github.event.release.tag_name }}
 
 jobs:
   # Nothing is published unless these pass
@@ -27,8 +37,6 @@ jobs:
     steps:
       # A mistyped tag such as v.1.0.1 stops here instead of being published
       - name: Check release tag
-        env:
-          TAG: ${{ github.event.release.tag_name }}
         run: |
           if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
             echo "::error::Release tag '$TAG' must look like v1.2.3 or v1.2.3-rc.1"
@@ -39,6 +47,7 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Log in to the Container
+        if: ${{ !inputs.dry_run }}
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ${{ env.REGISTRY }}
@@ -54,13 +63,13 @@ jobs:
           flavor: |
             latest=${{ github.event.release.prerelease && 'false' || 'auto' }}
           tags: |
-            type=semver,pattern={{version}}
+            type=semver,pattern={{version}},value=${{ env.TAG }}
 
       - name: Build and push Docker image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: ./docker/Dockerfile
-          push: true
+          push: ${{ !inputs.dry_run }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

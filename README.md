@@ -71,6 +71,8 @@ ROLE_NEEI=123456789012345678
    ```
    As novas versões são instaladas pelo Watchtower do site do NEEI.
 
+   Para lançar uma versão, no GitHub: **Actions → Create Release → Run workflow**, na `master`. A versão é calculada a partir da última tag. Com `dry_run`, corre as verificações e o build sem publicar nada.
+
 3. **Alternativa sem `make` (manual):**
 
    **Build da imagem:**
