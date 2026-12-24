@@ -1,6 +1,6 @@
 services:
   bot:
-    image: ghcr.io/notcristiano/neei-discordbot:latest
+    image: ghcr.io/neei-uevora/neei-discordbot:latest
     restart: unless-stopped
     volumes:
       - ../local.env:/root/local.env:ro
