@@ -1,0 +1,34 @@
+name: Vulnerabilities
+
+# Kept apart from the other checks: a newly published vulnerability can make
+# this fail without any code change, and that should not block a release.
+on:
+  pull_request:
+  push:
+    branches:
+      - master
+  schedule:
+    - cron: '0 9 * * 1' # Mondays at 09:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  govulncheck:
+    name: Vulnerability Scan
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v6
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.26' # Keep in step with docker/Dockerfile
+          check-latest: true # Scan against the newest Go patch release
+
+      # Fails only when the bot's code can reach a vulnerable function
+      - name: Run govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
