@@ -1,26 +1,37 @@
-name: Push Tests
+name: Checks
 
-# This triggers the workflow on a push to ANY branch
 on:
+  # Every pull request, including ones from forks
+  pull_request:
   push:
     branches:
-      - '**'
+      - master
+  # Lets docker-publish.yml run these same checks before a release
+  workflow_call:
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels the run it makes outdated
+concurrency:
+  group: checks-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   validate-code:
     name: Build & Test
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
-      # Check out the code from the specific branch that was pushed
       - name: Checkout Code
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       # Set up the Go environment
       - name: Setup Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
-          go-version: '1.26' # Ensure this matches your project's version
+          go-version: '1.26' # Keep in step with docker/Dockerfile
           cache: true        # Automatically caches dependencies for faster runs
 
       # Ensure dependencies are downloaded and correct
@@ -31,10 +42,48 @@ jobs:
       - name: Build Check
         run: go build -v ./...
 
-      # Run all tests in the project
+      # Run all tests, also catching goroutines that touch the same data at once
       - name: Run Tests
-        run: go test -v ./...
+        run: go test -race -v ./...
 
       # Basic formatting check
       - name: Check Formatting
         run: if [ -n "$(gofmt -l .)" ]; then echo "Go code is not formatted"; exit 1; fi
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Setup Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version: '1.26'
+
+      - name: Run golangci-lint
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9
+        with:
+          version: v2.16.0
+
+  docker-build:
+    name: Docker Build
+    # A release builds the image in docker-publish.yml anyway
+    if: github.event_name != 'release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      # Same build as docker-publish.yml, but nothing is published
+      - name: Build Docker image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ./docker/Dockerfile
+          push: false

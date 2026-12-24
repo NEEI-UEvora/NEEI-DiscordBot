@@ -8,7 +8,7 @@ Se é a tua primeira contribuição, segue estes passos:
 
 1. **Clonar o repositório:**
    ```bash
-   git clone https://github.com/NotCristiano/NEEI-DiscordBot.git
+   git clone https://github.com/NEEI-UEvora/NEEI-DiscordBot.git
    cd NEEI-DiscordBot
    ```
 
@@ -167,7 +167,10 @@ Antes de abrir PR, valida o código localmente:
 go fmt ./...
 go test ./...
 go vet ./...
+golangci-lint run ./...
 ```
+
+O `golangci-lint` deteta problemas como erros ignorados e instala-se à parte ([instruções](https://golangci-lint.run/docs/welcome/install/)). Estas verificações, tal como o build da imagem Docker, correm também automaticamente em cada PR.
 
 Se estiveres a trabalhar em Docker, podes também usar os comandos do `Makefile` descritos no `README.md`.
 
@@ -175,16 +178,16 @@ Se estiveres a trabalhar em Docker, podes também usar os comandos do `Makefile`
 
 ## Fluxo de Trabalho
 
-Para manter a `main` estável, seguimos estas regras:
+Para manter a `master` estável, seguimos estas regras:
 
-1. **Nunca faças push direto para a `main`.**
+1. **Nunca faças push direto para a `master`.**
 2. **Usa o `.gitignore` para evitar exposição de tokens e ficheiros locais.**
 3. **Cria uma branch:**
     * Funcionalidade nova: `feat/nome-do-comando` (ex: `feat/ping`)
     * Correção de erro: `fix/nome-do-erro` (ex: `fix/typo-ping`)
 4. **Testa localmente:** garante que o bot liga e o comando funciona.
 5. **Abre um Pull Request (PR):**
-    * No GitHub, abre um PR da tua branch para a `main`.
+    * No GitHub, abre um PR da tua branch para a `master`.
     * Adiciona uma descrição do que fizeste.
     * Espera pela aprovação do coordenador ou presidente.
 

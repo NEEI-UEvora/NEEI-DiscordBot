@@ -75,7 +75,7 @@ ROLE_NEEI=123456789012345678
 
    **Build da imagem:**
    ```bash
-   docker build -t neei-bot .
+   docker build -f docker/Dockerfile -t neei-bot .
    ```
 
 4. **Executar o container sem docker-compose:**
@@ -102,13 +102,13 @@ ROLE_NEEI=123456789012345678
 ---
 
 ## Contribuir
-Para contribuir leia [CONTRIBUTING.md](https://github.com/NotCristiano/NEEI-DiscordBot/blob/master/CONTRIBUTING.md).
+Para contribuir leia [CONTRIBUTING.md](https://github.com/NEEI-UEvora/NEEI-DiscordBot/blob/master/CONTRIBUTING.md).
 
 ---
 
 ## Copyright
 
-Copyright (c) the respective contributors, as shown in [Contributors](https://github.com/NotCristiano/NEEI-DiscordBot/graphs/contributors).
+Copyright (c) the respective contributors, as shown in [Contributors](https://github.com/NEEI-UEvora/NEEI-DiscordBot/graphs/contributors).
 
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU Affero General Public License as published
