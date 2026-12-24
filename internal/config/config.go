@@ -49,32 +49,38 @@ func LoadConfig() (*Config, error) {
 	viper.AutomaticEnv()
 
 	// Bind explícito para que Unmarshal() consiga ler env vars (necessário para Docker)
-	viper.BindEnv("TOKEN")
-	viper.BindEnv("SERVER_ID")
-	viper.BindEnv("ROLE_DEV")
-	viper.BindEnv("ROLE_DIRECAO")
-	viper.BindEnv("ROLE_NEEI")
-	viper.BindEnv("ROLE_DEPTEC")
-	viper.BindEnv("ROLE_DEPAPE")
-	viper.BindEnv("ROLE_DEPIMG")
-	viper.BindEnv("ROLE_DEPEV")
-	viper.BindEnv("ROLE_DEPASSEMBLEIA")
-	viper.BindEnv("ROLE_DEPFISCAL")
-	viper.BindEnv("ROLE_PRESI_DEPTEC")
-	viper.BindEnv("ROLE_PRESI_APE")
-	viper.BindEnv("ROLE_PRESI_IMG")
-	viper.BindEnv("ROLE_PRESI_EV")
-	viper.BindEnv("ROLE_PRESI_ASSEMBLEIA")
-	viper.BindEnv("ROLE_PRESI_FISCAL")
-	viper.BindEnv("ROLE_VICE_PRESI_DEPTEC")
-	viper.BindEnv("ROLE_VICE_PRESI_APE")
-	viper.BindEnv("ROLE_VICE_PRESI_IMG")
-	viper.BindEnv("ROLE_VICE_PRESI_EV")
-	viper.BindEnv("ROLE_VICE_PRESI_ASSEMBLEIA")
-	viper.BindEnv("ROLE_VICE_PRESI_FISCAL")
-	viper.BindEnv("FORBIDDEN_CHANNEL_ID")
-	viper.BindEnv("AUTO_MUTE_DURATION")
-	viper.BindEnv("LINKS_CHANNEL_ID")
+	for _, key := range []string{
+		"TOKEN",
+		"SERVER_ID",
+		"ROLE_DEV",
+		"ROLE_DIRECAO",
+		"ROLE_NEEI",
+		"ROLE_DEPTEC",
+		"ROLE_DEPAPE",
+		"ROLE_DEPIMG",
+		"ROLE_DEPEV",
+		"ROLE_DEPASSEMBLEIA",
+		"ROLE_DEPFISCAL",
+		"ROLE_PRESI_DEPTEC",
+		"ROLE_PRESI_APE",
+		"ROLE_PRESI_IMG",
+		"ROLE_PRESI_EV",
+		"ROLE_PRESI_ASSEMBLEIA",
+		"ROLE_PRESI_FISCAL",
+		"ROLE_VICE_PRESI_DEPTEC",
+		"ROLE_VICE_PRESI_APE",
+		"ROLE_VICE_PRESI_IMG",
+		"ROLE_VICE_PRESI_EV",
+		"ROLE_VICE_PRESI_ASSEMBLEIA",
+		"ROLE_VICE_PRESI_FISCAL",
+		"FORBIDDEN_CHANNEL_ID",
+		"AUTO_MUTE_DURATION",
+		"LINKS_CHANNEL_ID",
+	} {
+		if err := viper.BindEnv(key); err != nil {
+			return nil, fmt.Errorf("erro ao associar a variável %s: %w", key, err)
+		}
+	}
 
 	// Ajuda se tivermos nested keys
 	viper.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
