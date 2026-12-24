@@ -9,18 +9,37 @@ env:
   IMAGE_NAME: ${{ github.repository }}
 
 jobs:
+  # Nothing is published unless these pass
+  checks:
+    name: Checks
+    permissions:
+      contents: read
+    uses: ./.github/workflows/push_checks.yml
+
   build-and-push:
+    needs: checks
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
       packages: write
 
     steps:
+      # A mistyped tag such as v.1.0.1 stops here instead of being published
+      - name: Check release tag
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Release tag '$TAG' must look like v1.2.3 or v1.2.3-rc.1"
+            exit 1
+          fi
+
       - name: Checkout repository
-        uses: actions/checkout@v6.0.2
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Log in to the Container
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -28,15 +47,17 @@ jobs:
 
       - name: Extract metadata
         id: meta
-        uses: docker/metadata-action@v6
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          # "auto" moves latest, which the server follows, only for stable versions
+          flavor: |
+            latest=${{ github.event.release.prerelease && 'false' || 'auto' }}
           tags: |
             type=semver,pattern={{version}}
-            type=raw,value=latest
 
       - name: Build and push Docker image
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: ./docker/Dockerfile

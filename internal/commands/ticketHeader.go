@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/bwmarrin/discordgo"
+	"github.com/rs/zerolog/log"
 )
 
 func init() {
@@ -49,8 +50,7 @@ func ticketHeaderHandler(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	}
 
 	// Agora juntamos embed e button para enviar
-	EditDeferredResponse(s, i, "Header criado com sucesso!")
-	s.ChannelMessageSendComplex(i.ChannelID, &discordgo.MessageSend{
+	_, err := s.ChannelMessageSendComplex(i.ChannelID, &discordgo.MessageSend{
 		Embeds: []*discordgo.MessageEmbed{embed},
 		Components: []discordgo.MessageComponent{
 			discordgo.ActionsRow{
@@ -58,5 +58,11 @@ func ticketHeaderHandler(s *discordgo.Session, i *discordgo.InteractionCreate) {
 			},
 		},
 	})
+	if err != nil {
+		log.Error().Err(err).Str("channel", i.ChannelID).Msg("Erro ao enviar header de tickets.")
+		EditDeferredResponse(s, i, "❌ Erro ao criar o header.")
+		return
+	}
 
+	EditDeferredResponse(s, i, "Header criado com sucesso!")
 }
