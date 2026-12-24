@@ -1,10 +1,16 @@
-name: Push Tests
+name: Checks
 
-# This triggers the workflow on a push to ANY branch
 on:
+  # Every pull request, including ones from forks
+  pull_request:
   push:
     branches:
-      - '**'
+      - master
+  # Lets docker-publish.yml run these same checks before a release
+  workflow_call:
+
+permissions:
+  contents: read
 
 jobs:
   validate-code:
@@ -12,7 +18,6 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # Check out the code from the specific branch that was pushed
       - name: Checkout Code
         uses: actions/checkout@v6
 
@@ -20,7 +25,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v6
         with:
-          go-version: '1.26' # Ensure this matches your project's version
+          go-version: '1.26' # Keep in step with docker/Dockerfile
           cache: true        # Automatically caches dependencies for faster runs
 
       # Ensure dependencies are downloaded and correct
@@ -38,3 +43,39 @@ jobs:
       # Basic formatting check
       - name: Check Formatting
         run: if [ -n "$(gofmt -l .)" ]; then echo "Go code is not formatted"; exit 1; fi
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v6
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.26'
+
+      - name: Run golangci-lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.16.0
+
+  docker-build:
+    name: Docker Build
+    # A release builds the image in docker-publish.yml anyway
+    if: github.event_name != 'release'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v6
+
+      # Same build as docker-publish.yml, but nothing is published
+      - name: Build Docker image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./docker/Dockerfile
+          push: false

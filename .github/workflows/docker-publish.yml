@@ -9,7 +9,15 @@ env:
   IMAGE_NAME: ${{ github.repository }}
 
 jobs:
+  # Nothing is published unless these pass
+  checks:
+    name: Checks
+    permissions:
+      contents: read
+    uses: ./.github/workflows/push_checks.yml
+
   build-and-push:
+    needs: checks
     runs-on: ubuntu-latest
     permissions:
       contents: read
