@@ -55,18 +55,21 @@ ROLE_NEEI=123456789012345678
    make down
    ```
 
-2. **Produção (Makefile):**
+2. **Produção:**
+
+   O servidor não tem o código: só uma pasta com o [`deploy/compose.yml`](deploy/compose.yml) e o `local.env`. Nessa pasta:
    ```bash
-   make prod-up
+   docker compose up -d
    ```
    Para parar:
    ```bash
-   make prod-down
+   docker compose down
    ```
    Para ver logs:
    ```bash
-   make prod-logs
+   docker compose logs -f
    ```
+   As novas versões são instaladas pelo Watchtower do site do NEEI.
 
 3. **Alternativa sem `make` (manual):**
 

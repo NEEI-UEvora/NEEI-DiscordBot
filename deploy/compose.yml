@@ -1,0 +1,12 @@
+name: neei-discord-bot
+
+services:
+  bot:
+    image: ghcr.io/notcristiano/neei-discordbot:latest
+    container_name: neei-discord-bot
+    restart: unless-stopped
+    env_file: local.env
+    labels:
+      # Updated by the website's Watchtower (~/neei-principal), which owns this scope
+      - com.centurylinklabs.watchtower.enable=true
+      - com.centurylinklabs.watchtower.scope=neei-autoupdate
