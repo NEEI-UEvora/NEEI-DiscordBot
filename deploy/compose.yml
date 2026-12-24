@@ -2,7 +2,7 @@ name: neei-discord-bot
 
 services:
   bot:
-    image: ghcr.io/notcristiano/neei-discordbot:latest
+    image: ghcr.io/neei-uevora/neei-discordbot:latest
     container_name: neei-discord-bot
     restart: unless-stopped
     env_file: local.env
