@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/disgoorg/disgo/discord"
@@ -18,6 +19,27 @@ type LinkSection struct {
 	Description string
 	Color       int
 	Links       []LinkItem
+}
+
+// maxEmbedDescription é o limite do Discord para a descrição de um embed
+const maxEmbedDescription = 4096
+
+// EmbedDescription junta a descrição e os links da secção. Se não couberem todos, diz quantos faltam.
+// Os links vão na descrição porque um campo do embed só aceita 1024 caracteres.
+func (section LinkSection) EmbedDescription() string {
+	// Espaço guardado para a linha que diz quantos links faltam
+	const reserved = 50
+
+	text := section.Description + "\n\n"
+	for i, link := range section.Links {
+		line := "[" + link.Name + "](" + link.URL + ")\n"
+		// Contamos bytes, que nunca são menos do que os caracteres que o Discord conta
+		if len(text)+len(line) > maxEmbedDescription-reserved {
+			return text + fmt.Sprintf("… e mais %d links.", len(section.Links)-i)
+		}
+		text += line
+	}
+	return text
 }
 
 // Títulos e descrições fixos por secção (apenas metadados da mensamge embed, os links vêm da leitura do canal)

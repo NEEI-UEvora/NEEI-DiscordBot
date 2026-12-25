@@ -2,6 +2,8 @@ package commands
 
 import (
 	"NEEI-DiscordBot/internal/config"
+	"NEEI-DiscordBot/internal/moderation"
+	"errors"
 	"time"
 
 	"github.com/disgoorg/disgo/bot"
@@ -11,6 +13,9 @@ import (
 	"github.com/disgoorg/snowflake/v2"
 	"github.com/rs/zerolog/log"
 )
+
+// maxTimeout é o maior timeout que o Discord aceita
+const maxTimeout = 28 * 24 * time.Hour
 
 func init() {
 	AddCommand(func(cfg *config.Config) BotCommand {
@@ -24,7 +29,7 @@ func init() {
 						Required: true,
 					},
 					discord.ApplicationCommandOptionString{
-						Name: "tempo", Description: "Duração (e.g 1h, 15m, 20s) do timeout",
+						Name: "tempo", Description: "Duração do timeout (e.g 20s, 15m, 1h, 7d), até 28 dias",
 						Required: true,
 					},
 				},
@@ -49,25 +54,35 @@ func timeoutHandler(e *events.ApplicationCommandInteractionCreate) {
 	durationStr := data.String("tempo")
 
 	// Damos parse no tempo
-	duration, err := time.ParseDuration(durationStr)
+	duration, err := moderation.ParseDuration(durationStr, time.Second, maxTimeout)
+	if errors.Is(err, moderation.ErrDurationRange) {
+		EditDeferredResponse(e, "ERRO: O timeout tem de estar entre 1 segundo e 28 dias.")
+		return
+	}
 	if err != nil {
-		EditDeferredResponse(e, "ERRO: Formato de tempo inválido (e.g 1h, 15m, 20s).")
-		logger.Error().Err(err).Str("component", "commandTimeout").Msg("Erro ao formatar tempo.")
+		EditDeferredResponse(e, "ERRO: Formato de tempo inválido (e.g 20s, 15m, 1h, 7d).")
 		return
 	}
 
-	// Verificamos se é maior do que o limite do discord (>24d)
-	// https://discordjs.guide/legacy/popular-topics/faq
-	if duration.Hours() > 24*28 {
-		EditDeferredResponse(e, "ERRO: Não é possível colocar um timeout maior que 28 dias.")
-		logger.Warn().Msg("Tentativa de timeout muito grande.")
+	// Verificamos se o membro está no servidor e abaixo de quem usou o comando
+	target, ok := data.OptMember("membro")
+	if !ok {
+		EditDeferredResponse(e, msgNotInServer)
+		return
+	}
+	if target.Permissions.Has(discord.PermissionAdministrator) {
+		EditDeferredResponse(e, "O Discord não permite silenciar administradores.")
+		return
+	}
+	if msg := checkRank(e, target); msg != "" {
+		EditDeferredResponse(e, msg)
 		return
 	}
 
 	// Aplicamos o timeout usando a função dedicada
 	err = ApplyTimeout(e.Client(), *e.GuildID(), targetUser.ID, duration)
 	if err != nil {
-		EditDeferredResponse(e, "ERRO: Falha ao colocar o membro em timeout.")
+		EditDeferredResponse(e, moderationError(err, "ERRO: Falha ao colocar o membro em timeout."))
 		logger.Error().Err(err).Str("component", "commandTimeout").Msg("Erro ao colocar o membro em timeout.")
 		return
 	}

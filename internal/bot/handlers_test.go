@@ -55,6 +55,20 @@ func TestLinksNavigation(t *testing.T) {
 	}
 }
 
+// TestLinksNavigationEmpty verifica um botão antigo depois de o canal de links ficar sem secções
+func TestLinksNavigationEmpty(t *testing.T) {
+	for _, customID := range []string{"links_next_0", "links_prev_1"} {
+		s := discordtest.New(t)
+		s.Respond("GET", "/channels/22/messages", 200, `[]`)
+		buttonHandler(testConfig())(s.Component(t, button(customID)))
+
+		res := body[response](t, s, "POST", callbackPath)
+		if res.Type != 4 || res.Data.Flags != 64 || !strings.Contains(res.Data.Content, "Nenhuma secção encontrada") {
+			t.Fatalf("Esperava um aviso, Encontrado: %+v", res)
+		}
+	}
+}
+
 // useCommand regista só este comando durante o teste e devolve o canal que recebe cada execução
 func useCommand(t *testing.T, cmd commands.BotCommand) <-chan struct{} {
 	t.Helper()

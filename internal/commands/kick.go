@@ -6,6 +6,7 @@ import (
 
 	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/events"
+	"github.com/rs/zerolog/log"
 )
 
 func init() {
@@ -43,10 +44,22 @@ func kickHandler(e *events.ApplicationCommandInteractionCreate) {
 		return
 	}
 
+	// Verifica se o membro está no servidor e abaixo de quem invocou a interação
+	target, ok := e.SlashCommandInteractionData().OptMember("membro")
+	if !ok {
+		EditDeferredResponse(e, msgNotInServer)
+		return
+	}
+	if msg := checkRank(e, target); msg != "" {
+		EditDeferredResponse(e, msg)
+		return
+	}
+
 	// Execução comando
 	err := e.Client().Rest.RemoveMember(*e.GuildID(), user.ID)
 	if err != nil {
-		EditDeferredResponse(e, "ERRO: Falha ao expulsar membro.")
+		log.Error().Err(err).Str("component", "commandKick").Str("id", user.ID.String()).Msg("Erro ao expulsar membro.")
+		EditDeferredResponse(e, moderationError(err, "ERRO: Falha ao expulsar membro."))
 		return
 	}
 

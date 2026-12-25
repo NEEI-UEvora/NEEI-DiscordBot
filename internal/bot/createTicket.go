@@ -4,6 +4,8 @@ import (
 	"NEEI-DiscordBot/internal/commands"
 	"NEEI-DiscordBot/internal/config"
 	"fmt"
+	"strings"
+	"sync"
 
 	"github.com/disgoorg/disgo/bot"
 	"github.com/disgoorg/disgo/discord"
@@ -15,12 +17,18 @@ import (
 // ticketPermissions é o que pode fazer num ticket quem tem acesso a ele
 const ticketPermissions = discord.PermissionViewChannel | discord.PermissionSendMessages | discord.PermissionReadMessageHistory
 
+// ticketMutex impede que dois formulários enviados ao mesmo tempo abram dois tickets
+var ticketMutex sync.Mutex
+
 func createTicket(e *events.ModalSubmitInteractionCreate, description string, categoryID *snowflake.ID, cfg *config.Config) {
 	client := e.Client()
 	guildID := *e.GuildID()
 	userName := e.User().Username
 
-	exists, err := ticketExists(client, guildID, categoryID, userName)
+	ticketMutex.Lock()
+	defer ticketMutex.Unlock()
+
+	exists, err := ticketExists(client, guildID, categoryID, e.User())
 	if err != nil {
 		log.Error().Err(err).Str("component", "createTicket").Msg("Erro ao verificar existência de ticket.")
 		commands.EditDeferredResponse(e, "Erro interno do bot, tente novamente mais tarde.")
@@ -33,7 +41,7 @@ func createTicket(e *events.ModalSubmitInteractionCreate, description string, ca
 		return
 	}
 
-	overwrites, err := ticketOverwrites(guildID, e.User().ID, cfg)
+	overwrites, err := ticketOverwrites(guildID, client.ApplicationID, e.User().ID, cfg)
 	if err != nil {
 		log.Error().Err(err).Str("component", "createTicket").Msg("Erro ao definir permissões do ticket.")
 		commands.EditDeferredResponse(e, "Ocorreu um erro ao criar o ticket. Por favor tenta novamente mais tarde.")
@@ -42,6 +50,7 @@ func createTicket(e *events.ModalSubmitInteractionCreate, description string, ca
 
 	newChannel := discord.GuildTextChannelCreate{
 		Name:                 "ticket-" + userName,
+		Topic:                ticketTopic(e.User().ID),
 		PermissionOverwrites: overwrites,
 	}
 	if categoryID != nil {
@@ -60,11 +69,13 @@ func createTicket(e *events.ModalSubmitInteractionCreate, description string, ca
 	log.Info().Str("channel", channel.ID().String()).Msg("Canal de ticket criado com sucesso!")
 }
 
-// ticketOverwrites esconde o ticket de toda a gente, exceto de quem o abriu e dos cargos que o tratam
-func ticketOverwrites(guildID, userID snowflake.ID, cfg *config.Config) ([]discord.PermissionOverwrite, error) {
+// ticketOverwrites esconde o ticket de toda a gente, exceto do bot, de quem o abriu e dos cargos que o tratam
+func ticketOverwrites(guildID, botID, userID snowflake.ID, cfg *config.Config) ([]discord.PermissionOverwrite, error) {
 	overwrites := []discord.PermissionOverwrite{
 		// O cargo everyone tem o ID do servidor
 		discord.RolePermissionOverwrite{RoleID: guildID, Deny: discord.PermissionViewChannel},
+		// Sem isto, o bot só consegue escrever no ticket se for administrador
+		discord.MemberPermissionOverwrite{UserID: botID, Allow: ticketPermissions},
 		discord.MemberPermissionOverwrite{UserID: userID, Allow: ticketPermissions},
 	}
 
@@ -114,19 +125,36 @@ func initTicketMessage(client *bot.Client, description string, channelID snowfla
 	}
 }
 
-func ticketExists(client *bot.Client, guildID snowflake.ID, categoryID *snowflake.ID, userName string) (bool, error) {
+// ticketTopicPrefix distingue o tópico escrito pelo bot de um escrito pela equipa
+const ticketTopicPrefix = "Ticket do utilizador "
+
+// ticketTopic identifica no canal quem abriu o ticket. O nome não chega, porque o Discord pode
+// alterar o nome do canal e a pessoa pode mudar o seu.
+func ticketTopic(userID snowflake.ID) string {
+	return ticketTopicPrefix + userID.String()
+}
+
+func ticketExists(client *bot.Client, guildID snowflake.ID, categoryID *snowflake.ID, user discord.User) (bool, error) {
 	channels, err := client.Rest.GetGuildChannels(guildID)
 	if err != nil {
 		return false, err
 	}
 
-	ticketName := "ticket-" + userName
 	for _, channel := range channels {
-		if channel.Name() == ticketName && sameCategory(channel.ParentID(), categoryID) {
+		if isTicketOf(channel, user) && sameCategory(channel.ParentID(), categoryID) {
 			return true, nil
 		}
 	}
 	return false, nil
+}
+
+// isTicketOf indica se o canal é um ticket desta pessoa. Sem o tópico escrito pelo bot, conta o nome.
+func isTicketOf(channel discord.GuildChannel, user discord.User) bool {
+	messageChannel, ok := channel.(discord.GuildMessageChannel)
+	if ok && messageChannel.Topic() != nil && strings.HasPrefix(*messageChannel.Topic(), ticketTopicPrefix) {
+		return *messageChannel.Topic() == ticketTopic(user.ID)
+	}
+	return channel.Name() == "ticket-"+user.Username
 }
 
 // sameCategory compara duas categorias, em que nil é um canal sem categoria

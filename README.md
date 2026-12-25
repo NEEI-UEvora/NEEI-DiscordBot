@@ -11,13 +11,15 @@ Bot do servidor de Discord do Núcleo de Estudantes de Engenharia Informática d
 | `/links` | Mostra os links úteis do NEEI, com botões para mudar de secção | Toda a gente |
 | `/hello` | Responde `Hello World!`, para confirmar que o bot está ligado | `ROLE_DEV`, `ROLE_DIRECAO` |
 | `/echo` | Envia no canal o texto que escreveres | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_DEPTEC`, `ROLE_VICE_PRESI_DEPTEC` |
-| `/timeout` | Silencia um membro durante o tempo indicado (`20s`, `15m`, `1h`), até 28 dias | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_DEPTEC`, `ROLE_DEPAPE` |
+| `/timeout` | Silencia um membro durante o tempo indicado (`20s`, `15m`, `1h`, `7d`), até 28 dias | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_DEPTEC`, `ROLE_DEPAPE` |
 | `/kick` | Expulsa um membro, que pode voltar com um novo convite | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_APE`, `ROLE_PRESI_DEPTEC` |
 | `/ban` | Bane um membro e, se quiseres, apaga as mensagens recentes dele (`30m`, `24h`, `7d`), até 7 dias | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_APE`, `ROLE_PRESI_DEPTEC` |
 | `/ticketheader` | Publica no canal a mensagem com o botão para criar tickets | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_APE`, `ROLE_PRESI_DEPTEC` |
 | `/webhookmsg` | Publica uma secção de links no canal que escolheres | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_DEPTEC` |
 
 Os nomes na última coluna são as variáveis onde se guarda o ID de cada cargo. Basta ter um dos cargos indicados.
+
+O `/timeout`, o `/kick` e o `/ban` só funcionam com membros cujo cargo mais alto esteja abaixo do teu. O cargo do bot também tem de estar acima do deles.
 
 ### Tickets
 
@@ -116,7 +118,7 @@ O bot lê o `local.env` e as variáveis de ambiente. Se a mesma variável existi
 | `ROLE_PRESI_DEPTEC` | Presidente do Departamento Tecnológico (todos os comandos menos `/hello`) |
 | `ROLE_VICE_PRESI_DEPTEC` | Vice-presidente do Departamento Tecnológico (`/echo`) |
 | `FORBIDDEN_CHANNEL_ID` | Canal proibido. Sem esta variável, a funcionalidade fica desligada |
-| `AUTO_MUTE_DURATION` | Minutos de silêncio para quem escreve no canal proibido |
+| `AUTO_MUTE_DURATION` | Minutos de silêncio para quem escreve no canal proibido. Sem um valor válido, são 60 |
 | `LINKS_CHANNEL_ID` | Canal de onde o bot lê os links para `/links` e `/webhookmsg` |
 
 Para testar os tickets, preenche `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_APE` e `ROLE_VICE_PRESI_APE`, porque o bot usa os quatro cargos ao criar o canal.

@@ -143,8 +143,8 @@ func TestLinksHandler(t *testing.T) {
 			if embed.Title != "Links Úteis" {
 				t.Errorf("Título incorreto. Esperado: 'Links Úteis', Encontrado: '%s'", embed.Title)
 			}
-			if len(embed.Fields) != 1 || embed.Fields[0].Value != "[Nome](https://x)\n" {
-				t.Errorf("Links incorretos: %+v", embed.Fields)
+			if len(embed.Fields) != 0 || !strings.HasSuffix(embed.Description, "\n\n[Nome](https://x)\n") {
+				t.Errorf("Links incorretos: %q", embed.Description)
 			}
 			if embed.Footer == nil || !strings.HasPrefix(embed.Footer.Text, tt.wantFooter) {
 				t.Errorf("Rodapé incorreto. Esperado: %q, Encontrado: %+v", tt.wantFooter, embed.Footer)

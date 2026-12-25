@@ -108,8 +108,8 @@ func TestCommandTimeout(t *testing.T) {
 // TestTimeoutHandler verifica até quando o membro fica em timeout e os tempos recusados
 func TestTimeoutHandler(t *testing.T) {
 	const success = "**alvo** colocado em timeout com sucesso."
-	const invalid = "ERRO: Formato de tempo inválido (e.g 1h, 15m, 20s)."
-	const tooLong = "ERRO: Não é possível colocar um timeout maior que 28 dias."
+	const invalid = "ERRO: Formato de tempo inválido (e.g 20s, 15m, 1h, 7d)."
+	const outOfRange = "ERRO: O timeout tem de estar entre 1 segundo e 28 dias."
 
 	tests := []struct {
 		tempo   string
@@ -119,7 +119,10 @@ func TestTimeoutHandler(t *testing.T) {
 		{"20s", 20 * time.Second, success},
 		{"1h30m", 90 * time.Minute, success},
 		{"672h", 28 * 24 * time.Hour, success},
-		{"672h1s", 0, tooLong},
+		{"7d", 7 * 24 * time.Hour, success},
+		{"672h1s", 0, outOfRange},
+		{"0s", 0, outOfRange},
+		{"-5m", 0, invalid},
 		{"10", 0, invalid},
 		{"ontem", 0, invalid},
 	}
@@ -135,7 +138,7 @@ func TestTimeoutHandler(t *testing.T) {
 			if tt.want == 0 {
 				checkRequests(t, s, "PATCH "+replyPath)
 			} else {
-				checkRequests(t, s, "PATCH "+memberPath, "PATCH "+replyPath)
+				checkRequests(t, s, "GET "+guildPath, "PATCH "+memberPath, "PATCH "+replyPath)
 
 				r, _ := s.Find(http.MethodPatch, memberPath)
 				var body struct {

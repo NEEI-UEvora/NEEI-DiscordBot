@@ -4,7 +4,10 @@ import (
 	"NEEI-DiscordBot/internal/commands"
 	"NEEI-DiscordBot/internal/config"
 	"NEEI-DiscordBot/internal/discordtest"
+	"encoding/json"
 	"net/http"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -119,5 +122,58 @@ func TestEchoHandler(t *testing.T) {
 				t.Errorf("Resposta incorreta. Esperado: %q, Encontrado: %q", tt.wantMsg, content)
 			}
 		})
+	}
+}
+
+// TestEchoMentions verifica que só quem pode mencionar toda a gente o consegue fazer através do bot
+func TestEchoMentions(t *testing.T) {
+	const channelPath = "/channels/" + testChannelID + "/messages"
+
+	tests := []struct {
+		name        string
+		permissions string
+		want        []string // tipos de menções permitidos
+	}{
+		{"sem permissão", "2048", []string{"users"}},
+		{"com permissão", "131072", []string{"users", "roles", "everyone"}},
+		{"administrador", "8", []string{"users", "roles", "everyone"}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := defaultPeople
+			p.permissions = tt.permissions
+			s := discordtest.New(t)
+			runCommandAs(t, s, &config.Config{}, p, "echo", stringOption("texto", "@everyone olá"))
+
+			r, _ := s.Find(http.MethodPost, channelPath)
+			var body struct {
+				AllowedMentions struct {
+					Parse []string `json:"parse"`
+				} `json:"allowed_mentions"`
+			}
+			if err := json.Unmarshal([]byte(r.Body), &body); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(body.AllowedMentions.Parse, tt.want) {
+				t.Errorf("Menções incorretas. Esperado: %s, Encontrado: %s", tt.want, body.AllowedMentions.Parse)
+			}
+		})
+	}
+}
+
+// TestEchoMentionableRole verifica que quem não pode mencionar tudo só menciona os cargos mencionáveis
+func TestEchoMentionableRole(t *testing.T) {
+	s := discordtest.New(t)
+	s.Respond(http.MethodGet, guildPath+"/roles", http.StatusOK, `[
+		{"id": "71", "mentionable": true, "permissions": "0"},
+		{"id": "72", "mentionable": false, "permissions": "0"},
+		{"id": "73", "mentionable": true, "permissions": "0"}
+	]`)
+	runCommand(t, s, &config.Config{}, "echo", stringOption("texto", "<@&71> <@&72> olá"))
+
+	r, _ := s.Find(http.MethodPost, "/channels/"+testChannelID+"/messages")
+	if !strings.Contains(r.Body, `"roles":["71"]`) {
+		t.Errorf("Só o cargo 71 devia ser mencionado: %s", r.Body)
 	}
 }

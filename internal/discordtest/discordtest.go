@@ -35,6 +35,7 @@ type Server struct {
 	mu        sync.Mutex
 	requests  []Request
 	responses map[string]response
+	after     map[string]func()
 }
 
 type response struct {
@@ -46,7 +47,7 @@ type response struct {
 func New(t *testing.T, opts ...bot.ConfigOpt) *Server {
 	t.Helper()
 
-	s := &Server{responses: map[string]response{}}
+	s := &Server{responses: map[string]response{}, after: map[string]func(){}}
 	server := httptest.NewServer(http.HandlerFunc(s.serve))
 	t.Cleanup(server.Close)
 
@@ -67,6 +68,13 @@ func (s *Server) Respond(method, path string, status int, body string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.responses[method+" "+path] = response{status, body}
+}
+
+// After corre uma função depois de receber um pedido e antes de lhe responder, para simular uma mudança no Discord
+func (s *Server) After(method, path string, f func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.after[method+" "+path] = f
 }
 
 // Requests devolve os pedidos recebidos, por ordem
@@ -92,7 +100,11 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	s.requests = append(s.requests, Request{r.Method, r.URL.Path, r.Header.Clone(), strings.TrimSpace(string(body))})
 	res, ok := s.responses[r.Method+" "+r.URL.Path]
+	after := s.after[r.Method+" "+r.URL.Path]
 	s.mu.Unlock()
+	if after != nil {
+		after()
+	}
 
 	if !ok {
 		res = response{http.StatusOK, "{}"}

@@ -279,6 +279,13 @@ func handleLinksNavigation(e *events.ComponentInteractionCreate, cfg *config.Con
 	sections := commands.ParseLinksFromMessages(messages)
 	orderedKeys := commands.GetOrderedSectionKeys(sections)
 
+	// O canal pode ter mudado desde que a mensagem com os botões foi enviada
+	if len(orderedKeys) == 0 {
+		logger.Warn().Msg("Nenhuma secção encontrada no canal de links.")
+		commands.SendEphemeral(e, "❌ Nenhuma secção encontrada. Verifica o canal de links.")
+		return
+	}
+
 	// Garante que o índice está dentro dos limites
 	if currentIndex < 0 {
 		currentIndex = 0

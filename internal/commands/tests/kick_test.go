@@ -107,7 +107,7 @@ func TestKickHandler(t *testing.T) {
 
 			want := []string{"PATCH " + replyPath}
 			if tt.wantKick {
-				want = []string{"DELETE " + memberPath, "PATCH " + replyPath}
+				want = []string{"GET " + guildPath, "DELETE " + memberPath, "PATCH " + replyPath}
 			}
 			checkRequests(t, s, want...)
 

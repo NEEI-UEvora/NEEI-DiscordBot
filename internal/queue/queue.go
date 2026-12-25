@@ -47,6 +47,7 @@ func StartQueue(ctx context.Context) {
 						defer func() {
 							if r := recover(); r != nil {
 								log.Error().Str("panic", fmt.Sprintf("%v", r)).Msg("Erro ao executar request na fila.")
+								commands.EditDeferredResponse(request.Event, "Erro interno do bot.")
 							}
 						}()
 						request.Handler(request.Event)

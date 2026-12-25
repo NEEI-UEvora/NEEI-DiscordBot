@@ -2,15 +2,15 @@ package commands
 
 import (
 	"NEEI-DiscordBot/internal/config"
+	"NEEI-DiscordBot/internal/moderation"
 	"fmt"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/events"
 	"github.com/disgoorg/disgo/rest"
 	"github.com/disgoorg/omit"
+	"github.com/rs/zerolog/log"
 )
 
 // maxBanDelete é o máximo de tempo que o Discord aceita para apagar mensagens ao banir
@@ -71,9 +71,17 @@ func banHandler(e *events.ApplicationCommandInteractionCreate) {
 	var deleteTime time.Duration
 	if value, ok := data.OptString("apagar"); ok {
 		var err error
-		deleteTime, err = parseBanDelete(value)
+		deleteTime, err = moderation.ParseDuration(value, time.Second, maxBanDelete)
 		if err != nil {
 			EditDeferredResponse(e, "ERRO: O membro não foi banido. O tempo de mensagens a apagar tem de estar entre 1s e 7d (e.g 30m, 24h, 7d).")
+			return
+		}
+	}
+
+	// Quem já saiu do servidor não tem cargos e também pode ser banido
+	if target, ok := data.OptMember("membro"); ok {
+		if msg := checkRank(e, target); msg != "" {
+			EditDeferredResponse(e, msg)
 			return
 		}
 	}
@@ -81,7 +89,8 @@ func banHandler(e *events.ApplicationCommandInteractionCreate) {
 	// Execução comando
 	err := e.Client().Rest.AddBan(*e.GuildID(), user.ID, deleteTime, rest.WithReason(reason))
 	if err != nil {
-		EditDeferredResponse(e, "ERRO: Falha ao banir membro.")
+		log.Error().Err(err).Str("component", "commandBan").Str("id", user.ID.String()).Msg("Erro ao banir membro.")
+		EditDeferredResponse(e, moderationError(err, "ERRO: Falha ao banir membro."))
 		return
 	}
 
@@ -90,27 +99,4 @@ func banHandler(e *events.ApplicationCommandInteractionCreate) {
 		msg += fmt.Sprintf(" As mensagens enviadas desde <t:%d:f> foram apagadas.", time.Now().Add(-deleteTime).Unix())
 	}
 	EditDeferredResponse(e, msg)
-}
-
-// parseBanDelete lê um tempo como o do /timeout, aceitando também dias (e.g 7d)
-func parseBanDelete(value string) (time.Duration, error) {
-	value = strings.TrimSpace(value)
-
-	var duration time.Duration
-	var err error
-	if daysStr, ok := strings.CutSuffix(value, "d"); ok {
-		var days uint64
-		days, err = strconv.ParseUint(daysStr, 10, 8)
-		duration = time.Duration(days) * 24 * time.Hour
-	} else {
-		duration, err = time.ParseDuration(value)
-	}
-	if err != nil {
-		return 0, err
-	}
-
-	if duration < time.Second || duration > maxBanDelete {
-		return 0, fmt.Errorf("tempo fora dos limites: %s", duration)
-	}
-	return duration, nil
 }

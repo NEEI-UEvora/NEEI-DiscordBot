@@ -8,7 +8,6 @@ import (
 	"github.com/disgoorg/disgo/bot"
 	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/events"
-	"github.com/disgoorg/omit"
 	"github.com/disgoorg/snowflake/v2"
 	"github.com/rs/zerolog/log"
 )
@@ -71,6 +70,7 @@ func makeLinksHandler(cfg *config.Config) func(*events.ApplicationCommandInterac
 		})
 		if err != nil {
 			logger.Error().Err(err).Msg("Erro ao enviar embed de links.")
+			EditDeferredResponse(e, "❌ Erro ao mostrar os links.")
 			return
 		}
 
@@ -104,20 +104,11 @@ func GetOrderedSectionKeys(sections map[string]LinkSection) []string {
 func BuildLinksEmbed(sections map[string]LinkSection, keys []string, index int) discord.Embed {
 	section := sections[keys[index]]
 
-	// Formata os links da secção para o formato de embed do Discord
-	linksValue := ""
-	for _, link := range section.Links {
-		linksValue += "[" + link.Name + "](" + link.URL + ")\n"
-	}
-
 	// Cria o embed com a secção e os links
 	return discord.Embed{
 		Title:       section.Title,
-		Description: section.Description,
+		Description: section.EmbedDescription(),
 		Color:       section.Color,
-		Fields: []discord.EmbedField{
-			{Name: "Links", Value: linksValue, Inline: omit.Ptr(false)},
-		},
 		Footer: &discord.EmbedFooter{
 			Text: fmt.Sprintf("Secção %d de %d — Núcleo de Estudantes de Engenharia Informática da Universidade de Évora", index+1, len(keys)),
 		},

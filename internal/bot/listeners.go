@@ -37,17 +37,18 @@ func messageCreateHandler(cfg *config.Config) func(e *events.GuildMessageCreate)
 			// ATENÇÃO: NO ENV AutoMuteDuration DEVE SER ESCRITO PARA MINUTOS
 			err := commands.ApplyTimeout(e.Client(), e.GuildID, author.ID, time.Duration(cfg.AutoMuteDuration)*time.Minute)
 			if err != nil {
-				log.Error().Err(err).Str("component", "messageCreateHandler").Msg("Erro ao aplicar timeout.")
+				log.Error().Err(err).Str("component", "messageCreateHandler").Str("id", author.ID.String()).Msg("Erro ao aplicar timeout.")
+			} else {
+				log.Info().Str("user", author.Username).Str("id", author.ID.String()).Msgf("Utilizador recebeu timeout de %d minutos por enviar mensagem no canal proibido.", cfg.AutoMuteDuration)
 			}
-			log.Info().Str("user", author.Username).Str("id", author.ID.String()).Msgf("Usuário recebeu timeout de %d minutos por enviar mensagem no canal proibido.", cfg.AutoMuteDuration)
 
-			// Se concluiu com sucesso apagamos a mensagem
+			// Apagamos a mensagem mesmo que o timeout falhe
 			err = e.Client().Rest.DeleteMessage(e.ChannelID, e.MessageID)
 			if err != nil {
-				log.Error().Err(err).Str("component", "messageCreateHandler").Msg("Erro ao apagar mensagem.")
+				log.Error().Err(err).Str("component", "messageCreateHandler").Str("id", author.ID.String()).Msg("Erro ao apagar mensagem.")
+			} else {
+				log.Info().Str("user", author.Username).Str("id", author.ID.String()).Msg("Mensagem apagada com sucesso.")
 			}
-			log.Info().Str("user", author.Username).Str("id", author.ID.String()).Msg("Mensagem apagada com sucesso.")
-
 		}
 	}
 }

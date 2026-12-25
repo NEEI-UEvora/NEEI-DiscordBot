@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 
 	"NEEI-DiscordBot/internal/config"
@@ -94,6 +95,7 @@ func TestTicketCreated(t *testing.T) {
 		{"ticket de outra pessoa", `"30"`, `[{"id": "51", "type": 0, "guild_id": "10", "name": "ticket-rui", "parent_id": "30"}]`},
 		{"ticket noutra categoria", `"30"`, `[{"id": "51", "type": 0, "guild_id": "10", "name": "ticket-ana", "parent_id": "31"}]`},
 		{"ticket fora de categorias", `"30"`, `[{"id": "51", "type": 0, "guild_id": "10", "name": "ticket-ana", "parent_id": null}]`},
+		{"ticket antigo de quem tinha o mesmo nome", `"30"`, `[{"id": "51", "type": 0, "guild_id": "10", "name": "ticket-ana", "topic": "Ticket do utilizador 41", "parent_id": "30"}]`},
 		{"botão fora de categorias", `null`, `[{"id": "51", "type": 0, "guild_id": "10", "name": "ticket-ana", "parent_id": "30"}]`},
 	}
 
@@ -109,6 +111,7 @@ func TestTicketCreated(t *testing.T) {
 			}
 			channel := body[struct {
 				Name       string      `json:"name"`
+				Topic      string      `json:"topic"`
 				Type       int         `json:"type"`
 				ParentID   string      `json:"parent_id"`
 				Overwrites []overwrite `json:"permission_overwrites"`
@@ -118,13 +121,14 @@ func TestTicketCreated(t *testing.T) {
 			if tt.parentID == "null" {
 				expectedParent = ""
 			}
-			if channel.Name != "ticket-ana" || channel.Type != 0 || channel.ParentID != expectedParent {
+			if channel.Name != "ticket-ana" || channel.Topic != "Ticket do utilizador 40" || channel.Type != 0 || channel.ParentID != expectedParent {
 				t.Fatalf("Canal incorreto: %+v", channel)
 			}
 
 			// 1024 é ver o canal, 68608 é ver o canal, enviar mensagens e ler o histórico
 			expected := []overwrite{
 				{serverID, 0, "0", "1024"},
+				{"100000000000000000", 1, "68608", "0"}, // o próprio bot
 				{userID, 1, "68608", "0"},
 				{"101", 0, "68608", "0"},
 				{"102", 0, "68608", "0"},
@@ -161,6 +165,8 @@ func TestTicketRefused(t *testing.T) {
 		expected                 string
 	}{
 		{"já existe na categoria", `"30"`, `[{"id": "51", "type": 0, "guild_id": "10", "name": "ticket-ana", "parent_id": "30"}]`, testConfig(), alreadyOpen},
+		{"já existe com o nome alterado", `"30"`, `[{"id": "51", "type": 0, "guild_id": "10", "name": "ticket-outro", "topic": "Ticket do utilizador 40", "parent_id": "30"}]`, testConfig(), alreadyOpen},
+		{"já existe com o tópico editado pela equipa", `"30"`, `[{"id": "51", "type": 0, "guild_id": "10", "name": "ticket-ana", "topic": "A tratar pelo Rui", "parent_id": "30"}]`, testConfig(), alreadyOpen},
 		{"já existe fora de categorias", `null`, `[{"id": "51", "type": 0, "guild_id": "10", "name": "ticket-ana", "parent_id": null}]`, testConfig(), alreadyOpen},
 		{"cargo inválido na config", `"30"`, `[]`, invalidRole, "Ocorreu um erro ao criar o ticket. Por favor tenta novamente mais tarde."},
 	}
@@ -175,5 +181,33 @@ func TestTicketRefused(t *testing.T) {
 				t.Fatalf("Resposta incorreta. Esperado: %q, Encontrado: %q", tt.expected, res.Content)
 			}
 		})
+	}
+}
+
+// TestTicketConcurrent verifica que dois formulários enviados ao mesmo tempo só abrem um ticket
+func TestTicketConcurrent(t *testing.T) {
+	s := discordtest.New(t)
+	s.Respond("GET", "/channels/"+channelID, 200, `{"id": "20", "type": 0, "guild_id": "10", "name": "tickets", "parent_id": "30"}`)
+	s.Respond("GET", channelsPath, 200, `[]`)
+	created := `{"id": "50", "type": 0, "guild_id": "10", "name": "ticket-ana", "topic": "Ticket do utilizador 40", "parent_id": "30"}`
+	s.Respond("POST", channelsPath, 201, created)
+	s.After("POST", channelsPath, func() { s.Respond("GET", channelsPath, 200, "["+created+"]") })
+
+	payload := interaction(5, `{"custom_id": "ticketCreationModal", "components": [{"type": 18, "id": 1, "component": {"type": 4, "id": 2, "custom_id": "ticketReason", "value": "Não consigo falar."}}]}`)
+	var group sync.WaitGroup
+	for range 5 {
+		e := s.Modal(t, payload)
+		group.Go(func() { modalHandler(testConfig())(e) })
+	}
+	group.Wait()
+
+	count := 0
+	for _, r := range s.Requests() {
+		if r.Method == "POST" && r.Path == channelsPath {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatalf("Devia abrir um ticket, abriu %d", count)
 	}
 }

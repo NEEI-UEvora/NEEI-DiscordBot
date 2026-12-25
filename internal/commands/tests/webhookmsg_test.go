@@ -4,6 +4,7 @@ import (
 	"NEEI-DiscordBot/internal/commands"
 	"NEEI-DiscordBot/internal/config"
 	"NEEI-DiscordBot/internal/discordtest"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -155,9 +156,32 @@ func TestWebhookmsgHandler(t *testing.T) {
 			if embed.Title != "Links Úteis" {
 				t.Errorf("Título incorreto. Esperado: 'Links Úteis', Encontrado: '%s'", embed.Title)
 			}
-			if len(embed.Fields) != 1 || embed.Fields[0].Value != "[Nome](https://x)\n" {
-				t.Errorf("Links incorretos: %+v", embed.Fields)
+			if len(embed.Fields) != 0 || !strings.HasSuffix(embed.Description, "\n\n[Nome](https://x)\n") {
+				t.Errorf("Links incorretos: %q", embed.Description)
 			}
 		})
+	}
+}
+
+// TestEmbedDescriptionLimit verifica que uma secção com muitos links cabe sempre num embed
+func TestEmbedDescriptionLimit(t *testing.T) {
+	section := commands.SectionMeta["drives-resumos"]
+	link := commands.LinkItem{Name: "Programação I", URL: "https://drive.google.com/drive/folders/" + strings.Repeat("a", 33)}
+
+	// 14 links do Drive já não cabiam num campo do embed
+	for range 14 {
+		section.Links = append(section.Links, link)
+	}
+	if text := section.EmbedDescription(); strings.Count(text, link.URL) != 14 {
+		t.Fatalf("Deviam caber os 14 links: %q", text)
+	}
+
+	for range 86 {
+		section.Links = append(section.Links, link)
+	}
+	text := section.EmbedDescription()
+	shown := strings.Count(text, link.URL)
+	if len(text) > 4096 || shown < 30 || !strings.HasSuffix(text, fmt.Sprintf("… e mais %d links.", 100-shown)) {
+		t.Fatalf("Descrição incorreta, com %d bytes e %d links: %q", len(text), shown, text[len(text)-80:])
 	}
 }

@@ -4,7 +4,9 @@ import (
 	"NEEI-DiscordBot/internal/commands"
 	"NEEI-DiscordBot/internal/config"
 	"NEEI-DiscordBot/internal/discordtest"
+	"cmp"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"testing"
@@ -28,7 +30,27 @@ const (
 	replyPath  = "/webhooks/" + testAppID + "/token/messages/@original"
 	memberPath = "/guilds/" + testGuildID + "/members/" + testTargetID
 	banPath    = "/guilds/" + testGuildID + "/bans/" + testTargetID
+	guildPath  = "/guilds/" + testGuildID
 )
+
+// Cargos do servidor de teste, do mais baixo para o mais alto
+const (
+	roleMember  = "901"
+	roleSupport = "902"
+	roleBoard   = "903"
+)
+
+// people descreve quem usa um comando e quem o sofre
+type people struct {
+	modRole, targetRole string
+	permissions         string // permissões do moderador no canal
+	owner               string // dono do servidor
+	targetLeft          bool   // o alvo já não está no servidor
+	guildStatus         int    // resposta do Discord ao pedido dos cargos, 200 por omissão
+}
+
+// defaultPeople é um moderador acima do alvo
+var defaultPeople = people{modRole: roleSupport, targetRole: roleMember, permissions: "0", owner: "999"}
 
 // option é uma opção preenchida num comando
 type option struct {
@@ -52,20 +74,36 @@ func channelOption(name, id string) option {
 // runCommand executa o handler de um comando, invocado pelo moderador de teste
 func runCommand(t *testing.T, s *discordtest.Server, cfg *config.Config, name string, options ...option) {
 	t.Helper()
+	runCommandAs(t, s, cfg, defaultPeople, name, options...)
+}
+
+// runCommandAs é o runCommand com os cargos e as permissões à escolha
+func runCommandAs(t *testing.T, s *discordtest.Server, cfg *config.Config, p people, name string, options ...option) {
+	t.Helper()
+
+	s.Respond(http.MethodGet, guildPath, cmp.Or(p.guildStatus, http.StatusOK), fmt.Sprintf(`{"id": %q, "owner_id": %q, "roles": [
+		{"id": %q, "position": 1, "permissions": "0"},
+		{"id": %q, "position": 2, "permissions": "0"},
+		{"id": %q, "position": 3, "permissions": "0"}
+	]}`, testGuildID, p.owner, roleMember, roleSupport, roleBoard))
 
 	type object = map[string]any
+	members := object{testModID: object{"roles": []string{p.modRole}, "permissions": p.permissions}}
+	if !p.targetLeft {
+		members[testTargetID] = object{"roles": []string{p.targetRole}, "permissions": "0"}
+	}
 	payload, err := json.Marshal(object{
 		"id": "600000000000000000", "application_id": testAppID, "type": 2, "token": "token", "version": 1,
 		"guild_id":   testGuildID,
 		"channel_id": testChannelID,
 		"channel":    object{"id": testChannelID, "type": 0},
-		"member":     object{"user": object{"id": testModID, "username": "moderador"}},
+		"member":     object{"user": object{"id": testModID, "username": "moderador"}, "roles": []string{p.modRole}, "permissions": p.permissions},
 		"data": object{
 			"id": "700000000000000000", "name": name, "type": 1, "options": options,
 			"resolved": object{"users": object{
 				testModID:    object{"id": testModID, "username": "moderador"},
 				testTargetID: object{"id": testTargetID, "username": "alvo"},
-			}},
+			}, "members": members},
 		},
 	})
 	if err != nil {

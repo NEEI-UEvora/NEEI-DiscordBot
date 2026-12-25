@@ -6,7 +6,6 @@ import (
 
 	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/events"
-	"github.com/disgoorg/omit"
 	"github.com/rs/zerolog/log"
 )
 
@@ -80,19 +79,11 @@ func makeWebhookmsgHandler(cfg *config.Config) func(*events.ApplicationCommandIn
 			return
 		}
 
-		// Formata os links da secção para o formato de embed do Discord e cria o embed com a secção e os links e envia para o canal selecionado
-		linksValue := ""
-		for _, link := range section.Links {
-			linksValue += "[" + link.Name + "](" + link.URL + ")\n"
-		}
-
+		// Cria o embed com a secção e os links
 		embed := discord.Embed{
 			Title:       section.Title,
-			Description: section.Description,
+			Description: section.EmbedDescription(),
 			Color:       section.Color,
-			Fields: []discord.EmbedField{
-				{Name: "Links", Value: linksValue, Inline: omit.Ptr(false)},
-			},
 			Footer: &discord.EmbedFooter{
 				Text: "Núcleo de Estudantes de Engenharia Informática da Universidade de Évora",
 			},

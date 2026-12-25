@@ -143,7 +143,7 @@ func TestBanHandler(t *testing.T) {
 			if tt.wantBody == "" {
 				checkRequests(t, s, "PATCH "+replyPath)
 			} else {
-				checkRequests(t, s, "PUT "+banPath, "PATCH "+replyPath)
+				checkRequests(t, s, "GET "+guildPath, "PUT "+banPath, "PATCH "+replyPath)
 
 				ban, _ := s.Find(http.MethodPut, banPath)
 				if ban.Body != tt.wantBody {
