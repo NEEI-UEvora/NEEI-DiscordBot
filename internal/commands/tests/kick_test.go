@@ -44,9 +44,9 @@ func TestCommandKick(t *testing.T) {
 		t.Fatalf("Descrição incorreta do comando 'kick'. Esperado: %s, Encontrado: %s ", expectedDesc, commandFound.Definition.Description)
 	}
 
-	// Verifica o numero de opções (1)
-	if len(commandFound.Definition.Options) != 1 {
-		t.Fatalf("Esperava uma opção no comando 'kick', mas encontrou %d", len(commandFound.Definition.Options))
+	// Verifica o numero de opções (2)
+	if len(commandFound.Definition.Options) != 2 {
+		t.Fatalf("Esperava duas opções no comando 'kick', mas encontrou %d", len(commandFound.Definition.Options))
 	}
 
 	// Verifica a opção
@@ -62,6 +62,8 @@ func TestCommandKick(t *testing.T) {
 	if !opt1.Required {
 		t.Fatalf("A opção 'membro' deve ser obrigatória. Esperado: true, Encontrado: %t", opt1.Required)
 	}
+
+	checkReasonOption(t, commandFound.Definition.Options[1], true)
 
 	// Verifica se o Handler existe
 	if commandFound.Handler == nil {
@@ -84,18 +86,21 @@ func TestCommandKick(t *testing.T) {
 	}
 }
 
-// TestKickHandler verifica a expulsão e a recusa de o moderador se expulsar a si próprio
+// TestKickHandler verifica a expulsão e as recusas
 func TestKickHandler(t *testing.T) {
 	tests := []struct {
-		name     string
-		membro   string
-		status   int // resposta do Discord à expulsão
-		wantKick bool
-		wantMsg  string
+		name      string
+		membro    string
+		razao     string
+		status    int // resposta do Discord à expulsão
+		wantKick  bool
+		wantColor int
+		wantMsg   string
 	}{
-		{"sucesso", testTargetID, http.StatusNoContent, true, "Membro expulso com sucesso."},
-		{"recusado pelo Discord", testTargetID, http.StatusForbidden, true, "ERRO: Falha ao expulsar membro."},
-		{"próprio", testModID, http.StatusNoContent, false, "Não te podes expulsar a ti próprio."},
+		{"sucesso", testTargetID, "spam", http.StatusNoContent, true, commands.ColorSuccess, "**alvo** foi expulso com sucesso."},
+		{"recusado pelo Discord", testTargetID, "spam", http.StatusForbidden, true, commands.ColorError, "ERRO: Falha ao expulsar membro."},
+		{"próprio", testModID, "spam", http.StatusNoContent, false, commands.ColorWarning, "Não te podes expulsar a ti próprio."},
+		{"sem razão", testTargetID, "  ", http.StatusNoContent, false, commands.ColorWarning, "Não podes expulsar um membro sem razão."},
 	}
 
 	for _, tt := range tests {
@@ -103,17 +108,14 @@ func TestKickHandler(t *testing.T) {
 			s := discordtest.New(t)
 			s.Respond(http.MethodDelete, memberPath, tt.status, "{}")
 
-			runCommand(t, s, &config.Config{}, "kick", userOption("membro", tt.membro))
+			runCommand(t, s, moderationConfig(), "kick", userOption("membro", tt.membro), stringOption("razao", tt.razao))
 
-			want := []string{"PATCH " + replyPath}
 			if tt.wantKick {
-				want = []string{"GET " + guildPath, "DELETE " + memberPath, "PATCH " + replyPath}
+				checkOrder(t, s, "GET "+guildPath, "DELETE "+memberPath, "PATCH "+replyPath)
+			} else {
+				checkRequests(t, s, "PATCH "+replyPath)
 			}
-			checkRequests(t, s, want...)
-
-			if content := reply(t, s).Content; content != tt.wantMsg {
-				t.Errorf("Resposta incorreta. Esperado: %q, Encontrado: %q", tt.wantMsg, content)
-			}
+			checkReply(t, s, tt.wantColor, tt.wantMsg)
 		})
 	}
 }

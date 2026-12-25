@@ -5,6 +5,7 @@ import (
 	"NEEI-DiscordBot/internal/config"
 	"NEEI-DiscordBot/internal/discordtest"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
@@ -46,9 +47,9 @@ func TestCommandTimeout(t *testing.T) {
 		t.Fatalf("Descrição incorreta do comando 'timeout'. Esperado: %s, Encontrado: %s ", expectedDesc, commandFound.Definition.Description)
 	}
 
-	// Verifica o numero de opções (2)
-	if len(commandFound.Definition.Options) != 2 {
-		t.Fatalf("Esperava duas opções no comando 'timeout', mas encontrou %d", len(commandFound.Definition.Options))
+	// Verifica o numero de opções (3)
+	if len(commandFound.Definition.Options) != 3 {
+		t.Fatalf("Esperava três opções no comando 'timeout', mas encontrou %d", len(commandFound.Definition.Options))
 	}
 
 	// Verifica a primeira opção
@@ -79,6 +80,11 @@ func TestCommandTimeout(t *testing.T) {
 		t.Fatalf("A opção 'tempo' deve ser obrigatória. Esperado: true, Encontrado: %t", opt1.Required)
 	}
 
+	if !opt2.Autocomplete {
+		t.Fatal("A opção 'tempo' deve sugerir valores.")
+	}
+	checkReasonOption(t, commandFound.Definition.Options[2], false)
+
 	// Verifica se o Handler existe
 	if commandFound.Handler == nil {
 		t.Fatal("O Handler do comando é nulo.")
@@ -107,9 +113,9 @@ func TestCommandTimeout(t *testing.T) {
 
 // TestTimeoutHandler verifica até quando o membro fica em timeout e os tempos recusados
 func TestTimeoutHandler(t *testing.T) {
-	const success = "**alvo** colocado em timeout com sucesso."
-	const invalid = "ERRO: Formato de tempo inválido (e.g 20s, 15m, 1h, 7d)."
-	const outOfRange = "ERRO: O timeout tem de estar entre 1 segundo e 28 dias."
+	const success = "**alvo** está em timeout até <t:"
+	const invalid = "Formato de tempo inválido (e.g 20s, 15m, 1h, 7d)."
+	const outOfRange = "O timeout tem de estar entre 1 segundo e 28 dias."
 
 	tests := []struct {
 		tempo   string
@@ -130,15 +136,18 @@ func TestTimeoutHandler(t *testing.T) {
 	for _, tt := range tests {
 		t.Run("tempo="+tt.tempo, func(t *testing.T) {
 			s := discordtest.New(t)
+			respondNotice(s)
 
 			before := time.Now()
-			runCommand(t, s, &config.Config{}, "timeout", userOption("membro", testTargetID), stringOption("tempo", tt.tempo))
+			runCommand(t, s, moderationConfig(), "timeout", userOption("membro", testTargetID), stringOption("tempo", tt.tempo), stringOption("razao", "spam"))
 			after := time.Now()
 
 			if tt.want == 0 {
 				checkRequests(t, s, "PATCH "+replyPath)
 			} else {
-				checkRequests(t, s, "GET "+guildPath, "PATCH "+memberPath, "PATCH "+replyPath)
+				checkRequests(t, s, "GET "+guildPath, "PATCH "+memberPath, "POST "+dmPath, "POST "+noticePath, "POST "+logPath, "PATCH "+replyPath)
+				checkReason(t, s, http.MethodPatch, memberPath, "@moderador: spam")
+				checkLog(t, s, "🔇 Membro silenciado", map[string]string{"Até": "<t:", "Razão": "spam"})
 
 				r, _ := s.Find(http.MethodPatch, memberPath)
 				var body struct {
@@ -154,9 +163,47 @@ func TestTimeoutHandler(t *testing.T) {
 				}
 			}
 
-			if content := reply(t, s).Content; content != tt.wantMsg {
-				t.Errorf("Resposta incorreta. Esperado: %q, Encontrado: %q", tt.wantMsg, content)
+			if tt.want == 0 {
+				checkReply(t, s, commands.ColorWarning, tt.wantMsg)
+				return
+			}
+			checkReply(t, s, commands.ColorSuccess, tt.wantMsg)
+
+			// O fim aparece como data e como tempo que falta
+			var date, relative int64
+			if _, err := fmt.Sscanf(lastReply(t, s).text(), "**alvo** está em timeout até <t:%d:f> (<t:%d:R>).", &date, &relative); err != nil {
+				t.Fatal(err)
+			}
+			if date != relative || date < before.Add(tt.want).Unix() || date > after.Add(tt.want).Unix() {
+				t.Errorf("Fim do timeout incorreto na resposta: %d e %d", date, relative)
 			}
 		})
 	}
+}
+
+// TestTimeoutRefused verifica quem não pode ser colocado em timeout
+func TestTimeoutRefused(t *testing.T) {
+	t.Run("próprio", func(t *testing.T) {
+		s := discordtest.New(t)
+		runCommand(t, s, moderationConfig(), "timeout", userOption("membro", testModID), stringOption("tempo", "1h"))
+		checkRequests(t, s, "PATCH "+replyPath)
+		checkReply(t, s, commands.ColorWarning, "Não te podes silenciar a ti próprio.")
+	})
+
+	t.Run("administrador", func(t *testing.T) {
+		s := discordtest.New(t)
+		e := s.SlashCommand(t, fmt.Sprintf(`{
+			"id": "600000000000000000", "application_id": %q, "type": 2, "token": "token", "version": 1,
+			"guild_id": %q, "channel_id": %q, "channel": {"id": %[3]q, "type": 0},
+			"member": {"user": {"id": %q, "username": "moderador"}, "roles": [], "permissions": "0"},
+			"data": {
+				"id": "700000000000000000", "name": "timeout", "type": 1,
+				"options": [{"name": "membro", "type": 6, "value": %[5]q}, {"name": "tempo", "type": 3, "value": "1h"}],
+				"resolved": {"users": {%[5]q: {"id": %[5]q, "username": "alvo"}}, "members": {%[5]q: {"roles": [], "permissions": "8"}}}
+			}
+		}`, testAppID, testGuildID, testChannelID, testModID, testTargetID))
+		findCommand(t, "timeout").Handler(e)
+		checkRequests(t, s, "PATCH "+replyPath)
+		checkReply(t, s, commands.ColorWarning, "O Discord não permite silenciar administradores.")
+	})
 }

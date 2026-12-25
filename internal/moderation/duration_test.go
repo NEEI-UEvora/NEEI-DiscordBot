@@ -47,3 +47,19 @@ func TestParseDuration(t *testing.T) {
 		})
 	}
 }
+
+func TestFormatDuration(t *testing.T) {
+	tests := map[time.Duration]string{
+		0:                "0 segundos",
+		time.Second:      "1 segundo",
+		10 * time.Minute: "10 minutos",
+		90 * time.Minute: "1 hora e 30 minutos",
+		28 * day:         "28 dias",
+		day + 2*time.Hour + 3*time.Minute + 1500*time.Millisecond: "1 dia, 2 horas, 3 minutos e 1 segundo",
+	}
+	for d, want := range tests {
+		if got := FormatDuration(d); got != want {
+			t.Errorf("FormatDuration(%s) = %q, esperado %q", d, got, want)
+		}
+	}
+}

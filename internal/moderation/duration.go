@@ -51,3 +51,30 @@ func ParseDuration(value string, minimum, maximum time.Duration) (time.Duration,
 	}
 	return total + parsed, nil
 }
+
+// FormatDuration escreve um tempo por extenso, e.g. "1 dia e 12 horas". Ignora frações de segundo.
+func FormatDuration(d time.Duration) string {
+	var parts []string
+	for _, unit := range []struct {
+		size time.Duration
+		name string
+	}{{day, "dia"}, {time.Hour, "hora"}, {time.Minute, "minuto"}, {time.Second, "segundo"}} {
+		n := d / unit.size
+		d %= unit.size
+		switch {
+		case n == 1:
+			parts = append(parts, "1 "+unit.name)
+		case n > 1:
+			parts = append(parts, fmt.Sprintf("%d %ss", n, unit.name))
+		}
+	}
+
+	switch last := len(parts) - 1; last {
+	case -1:
+		return "0 segundos"
+	case 0:
+		return parts[0]
+	default:
+		return strings.Join(parts[:last], ", ") + " e " + parts[last]
+	}
+}

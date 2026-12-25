@@ -121,6 +121,9 @@ func RegisterCommand(cmd BotCommand) {
 		cmdLogger.Warn().Msg("Tentativa de registar comando duplicado.")
 	}
 
+	// Todos os comandos precisam de um servidor, por isso não aparecem nas mensagens privadas
+	cmd.Definition.Contexts = []discord.InteractionContextType{discord.InteractionContextTypeGuild}
+
 	// Registamos o comando
 	CommandMap[cmd.Definition.Name] = cmd
 	ComandosApresentar = append(ComandosApresentar, cmd.Definition)

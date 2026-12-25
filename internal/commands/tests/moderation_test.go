@@ -1,7 +1,6 @@
 package tests
 
 import (
-	"NEEI-DiscordBot/internal/config"
 	"NEEI-DiscordBot/internal/discordtest"
 	"net/http"
 	"testing"
@@ -12,7 +11,7 @@ var moderationCommands = []struct {
 	name, method, path string
 	options            []option
 }{
-	{"kick", http.MethodDelete, memberPath, nil},
+	{"kick", http.MethodDelete, memberPath, []option{stringOption("razao", "spam")}},
 	{"ban", http.MethodPut, banPath, []option{stringOption("razao", "spam")}},
 	{"timeout", http.MethodPatch, memberPath, []option{stringOption("tempo", "1h")}},
 }
@@ -41,12 +40,12 @@ func TestModerationRank(t *testing.T) {
 				}
 				tt.people.permissions = "0"
 				s := discordtest.New(t)
-				runCommandAs(t, s, &config.Config{}, tt.people, cmd.name, append([]option{userOption("membro", testTargetID)}, cmd.options...)...)
+				punish(t, s, tt.people, cmd.name, append([]option{userOption("membro", testTargetID)}, cmd.options...)...)
 
 				if _, done := s.Find(cmd.method, cmd.path); done != tt.allowed {
 					t.Errorf("Castigo aplicado: %t, Esperado: %t", done, tt.allowed)
 				}
-				if content := reply(t, s).Content; (content == refused) == tt.allowed {
+				if content := lastReply(t, s).text(); (content == refused) == tt.allowed {
 					t.Errorf("Resposta incorreta: %q", content)
 				}
 			})
@@ -62,7 +61,7 @@ func TestModerationTargetLeft(t *testing.T) {
 	for _, cmd := range moderationCommands {
 		t.Run(cmd.name, func(t *testing.T) {
 			s := discordtest.New(t)
-			runCommandAs(t, s, &config.Config{}, left, cmd.name, append([]option{userOption("membro", testTargetID)}, cmd.options...)...)
+			punish(t, s, left, cmd.name, append([]option{userOption("membro", testTargetID)}, cmd.options...)...)
 
 			if _, done := s.Find(cmd.method, cmd.path); done != (cmd.name == "ban") {
 				t.Errorf("Castigo aplicado: %t", done)
@@ -79,10 +78,10 @@ func TestModerationErrors(t *testing.T) {
 		t.Run(cmd.name+" bot sem permissão", func(t *testing.T) {
 			s := discordtest.New(t)
 			s.Respond(cmd.method, cmd.path, http.StatusForbidden, `{"code": 50013, "message": "Missing Permissions"}`)
-			runCommand(t, s, &config.Config{}, cmd.name, options...)
+			punish(t, s, defaultPeople, cmd.name, options...)
 
 			const want = "O bot não tem permissão para isto. O cargo dele tem de estar acima dos cargos do membro."
-			if content := reply(t, s).Content; content != want {
+			if content := lastReply(t, s).text(); content != want {
 				t.Errorf("Resposta incorreta. Esperado: %q, Encontrado: %q", want, content)
 			}
 		})
@@ -91,7 +90,7 @@ func TestModerationErrors(t *testing.T) {
 			s := discordtest.New(t)
 			unknownRoles := defaultPeople
 			unknownRoles.guildStatus = http.StatusForbidden
-			runCommandAs(t, s, &config.Config{}, unknownRoles, cmd.name, options...)
+			punish(t, s, unknownRoles, cmd.name, options...)
 
 			if _, done := s.Find(cmd.method, cmd.path); done {
 				t.Error("O castigo não devia ter sido aplicado.")
