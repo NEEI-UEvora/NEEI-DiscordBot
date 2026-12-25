@@ -142,7 +142,7 @@ func TestTicketCreated(t *testing.T) {
 			}
 
 			first := body[message](t, s, "POST", "/channels/50/messages")
-			if first.Content != "<@40> <@&103> <@&104>" || len(first.Embeds) != 1 || !strings.Contains(first.Embeds[0].Description, ticketDescription) ||
+			if first.Content != "@here <@40> <@&103> <@&104>" || len(first.Embeds) != 1 || !strings.Contains(first.Embeds[0].Description, ticketDescription) ||
 				!strings.Contains(first.Embeds[0].Description, "**Assunto:** Denúncia") {
 				t.Fatalf("Mensagem inicial incorreta: %+v", first)
 			}
@@ -158,7 +158,7 @@ func TestTicketCreated(t *testing.T) {
 	}
 }
 
-// expectMentions verifica que a mensagem inicial só pode avisar quem abriu o ticket e estes cargos
+// expectMentions verifica que a mensagem inicial só pode avisar quem abriu o ticket, estes cargos e, com o @here, quem está online
 func expectMentions(t *testing.T, s *discordtest.Server, roles []string) {
 	t.Helper()
 	type mentions struct {
@@ -169,7 +169,7 @@ func expectMentions(t *testing.T, s *discordtest.Server, roles []string) {
 	got := body[struct {
 		AllowedMentions mentions `json:"allowed_mentions"`
 	}](t, s, "POST", "/channels/50/messages").AllowedMentions
-	if expected := (mentions{[]string{}, roles, []string{userID}}); !reflect.DeepEqual(got, expected) {
+	if expected := (mentions{[]string{"everyone"}, roles, []string{userID}}); !reflect.DeepEqual(got, expected) {
 		t.Fatalf("Menções incorretas. Esperado: %+v, Encontrado: %+v", expected, got)
 	}
 }
@@ -180,9 +180,9 @@ func TestTicketEmptyRoles(t *testing.T) {
 		name, presi, vice, content string
 		roles                      []string
 	}{
-		{"sem vice-presidente", "103", "", "<@40> <@&103>", []string{"103"}},
-		{"sem nenhum", "", "", "<@40>", []string{}},
-		{"o mesmo cargo nos dois", "103", "103", "<@40> <@&103>", []string{"103"}},
+		{"sem vice-presidente", "103", "", "@here <@40> <@&103>", []string{"103"}},
+		{"sem nenhum", "", "", "@here <@40>", []string{}},
+		{"o mesmo cargo nos dois", "103", "103", "@here <@40> <@&103>", []string{"103"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			cfg := testConfig()

@@ -29,7 +29,7 @@ O bot avisa por mensagem privada quem é silenciado, expulso ou banido, com a ra
 
 ### Tickets
 
-Quem carrega em **Criar Ticket** escolhe o assunto, descreve o problema e o bot abre um canal privado. Esse canal só é visível para quem pediu ajuda, para os cargos `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_APE` e `ROLE_VICE_PRESI_APE` e para os administradores do servidor. Cada pessoa pode ter um ticket aberto por categoria de canais. O botão **Fechar Ticket** pede confirmação e apaga o canal e as mensagens.
+Quem carrega em **Criar Ticket** escolhe o assunto, descreve o problema e o bot abre um canal privado. Esse canal só é visível para quem pediu ajuda, para os cargos `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_APE` e `ROLE_VICE_PRESI_APE` e para os administradores do servidor. O bot avisa lá com `@here` quem o pode ver e está online, e menciona os cargos do Apoio ao Estudante, que são avisados mesmo offline. Cada pessoa pode ter um ticket aberto por categoria de canais. O botão **Fechar Ticket** pede confirmação e apaga o canal e as mensagens.
 
 Com `TICKET_LOG_CHANNEL_ID` preenchido, o bot guarda nesse canal uma cópia do ticket antes de o apagar, com a conversa em texto e os ficheiros enviados. Só são copiadas as 1000 mensagens mais recentes. Se não conseguir copiar algum ficheiro, por exemplo por ter mais de 20 MiB, o bot diz qual é e só fecha o ticket se confirmares. Os tickets podem ter dados pessoais, por isso decide primeiro quem pode ver o canal e durante quanto tempo guardam as cópias.
 

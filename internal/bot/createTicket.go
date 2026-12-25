@@ -210,7 +210,8 @@ func ticketOverwrites(guildID, botID, userID snowflake.ID, roles []snowflake.ID)
 	return overwrites
 }
 
-// initTicketMessage publica o pedido no ticket e avisa quem o abriu e os cargos dados
+// initTicketMessage publica o pedido no ticket e avisa quem o abriu, os cargos dados e, com o @here,
+// o resto da equipa que está online. O @here só chega a quem vê o ticket.
 func initTicketMessage(client *bot.Client, ticket ticketForm, channelID, userID snowflake.ID, roles []snowflake.ID) error {
 	// Definimos o embed
 	embed := discord.Embed{
@@ -230,23 +231,32 @@ func initTicketMessage(client *bot.Client, ticket ticketForm, channelID, userID 
 		},
 	}
 
-	mentions := []string{discord.UserMention(userID)}
+	mentions := []string{"@here", discord.UserMention(userID)}
 	for _, roleID := range roles {
 		mentions = append(mentions, discord.RoleMention(roleID))
 	}
 
 	// Agora juntamos embed e button para enviar
-	_, err := client.Rest.CreateMessage(channelID, discord.MessageCreate{
+	message, err := client.Rest.CreateMessage(channelID, discord.MessageCreate{
 		Content: strings.Join(mentions, " "),
 		Embeds:  []discord.Embed{embed},
 		Components: []discord.LayoutComponent{
 			discord.NewActionRow(button),
 		},
 		AllowedMentions: &discord.AllowedMentions{
-			Parse: []discord.AllowedMentionType{}, Users: []snowflake.ID{userID}, Roles: append([]snowflake.ID{}, roles...),
+			// O texto de quem abre o ticket vai no embed, onde uma menção nunca avisa ninguém
+			Parse: []discord.AllowedMentionType{discord.AllowedMentionTypeEveryone},
+			Users: []snowflake.ID{userID},
+			Roles: append([]snowflake.ID{}, roles...),
 		},
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	if !message.MentionEveryone {
+		log.Warn().Str("channel", channelID.String()).Msg("O @here do ticket não avisou ninguém. Falta ao bot a permissão para mencionar @everyone e @here.")
+	}
+	return nil
 }
 
 // ticketTopicPrefix distingue o tópico escrito pelo bot de um escrito pela equipa
