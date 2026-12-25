@@ -12,6 +12,9 @@ updates:
       interval: "weekly"
       day: "monday"
       time: "09:00"
+    # Also updates the packages that our own packages depend on
+    allow:
+      - dependency-type: "all"
     # Groups updates to reduce PR noise
     groups:
       dependencies:

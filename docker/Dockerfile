@@ -1,5 +1,5 @@
 # Builder
-FROM golang:1.26-alpine AS builder
+FROM golang:1.27-alpine AS builder
 
 # Install git
 RUN apk add --no-cache git
@@ -19,10 +19,11 @@ COPY internal ./internal/
 RUN CGO_ENABLED=0 GOOS=linux go build -o /neei-bot cmd/neei-discordbot/main.go
 
 # Use a minimal alpine image for the final container
-FROM alpine:latest
+FROM alpine:3.25
 
-# Install CA certificates so the bot can talk to Discord (HTTPS)
-RUN apk --no-cache add ca-certificates
+# Apply security fixes newer than the base image, and install CA certificates so
+# the bot can talk to Discord (HTTPS)
+RUN apk upgrade --no-cache && apk add --no-cache ca-certificates
 
 WORKDIR /root/
 
