@@ -37,7 +37,7 @@ Com `TICKET_LOG_CHANNEL_ID` preenchido, o bot guarda nesse canal uma cópia do t
 
 O bot apaga as mensagens enviadas no canal `FORBIDDEN_CHANNEL_ID` e silencia quem as enviou durante `AUTO_MUTE_DURATION` minutos. Serve para travar contas de spam. Quem tem o cargo `ROLE_NEEI`, ou pode usar o `/timeout`, pode escrever lá sem ser silenciado.
 
-O bot apaga também o que essa pessoa enviou nos outros canais nos últimos 10 minutos. Com `LOG_CHANNEL_ID` preenchido, avisa a equipa nesse canal, com botões para banir, expulsar ou retirar o silêncio. Quando arranca, publica no canal proibido um aviso para ninguém lá escrever, se ainda não houver um.
+O bot apaga também o que essa pessoa enviou nos outros canais nos últimos 10 minutos. Com `LOG_CHANNEL_ID` preenchido, avisa a equipa nesse canal, com botões para banir, expulsar ou retirar o silêncio. As mensagens em tópicos do canal proibido também contam. Quando arranca, publica no canal proibido um aviso para ninguém lá escrever, se ainda não houver um.
 
 ## Correr o bot no teu computador
 
@@ -47,7 +47,7 @@ Precisas de [Go](https://go.dev/doc/install) 1.26 ou mais recente, ou de [Docker
 
 1. Cria uma aplicação no [Discord Developer Portal](https://discord.com/developers/applications).
 2. Na página **Bot**, gera o token e guarda-o. Quem tiver o token controla o bot, por isso não o partilhes.
-3. Na mesma página, ativa **Message Content Intent**. Sem isto, o bot não consegue ler os links do canal de links nem copiar os tickets.
+3. Na mesma página, ativa **Message Content Intent**. Sem isto, o bot não consegue ler os links do canal de links nem copiar os tickets, e os alertas do canal proibido não mostram o que foi escrito.
 4. Em **OAuth2**, cria um convite com os scopes `bot` e `applications.commands` e adiciona o bot ao servidor de testes.
 
 O bot precisa destas permissões no servidor:
