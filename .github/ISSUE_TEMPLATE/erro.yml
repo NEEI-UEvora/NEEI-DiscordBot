@@ -1,0 +1,46 @@
+name: Comunicar um erro
+description: O bot dá erro ou faz algo inesperado
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        As issues são públicas. Não coloques tokens, conteúdo de tickets nem dados de outras pessoas.
+        Se encontraste uma falha de segurança, segue a [política de segurança](https://github.com/NEEI-UEvora/NEEI-DiscordBot/blob/master/SECURITY.md).
+  - type: textarea
+    id: aconteceu
+    attributes:
+      label: O que aconteceu?
+      description: Indica o comando ou botão que usaste e a mensagem de erro, se apareceu alguma.
+    validations:
+      required: true
+  - type: textarea
+    id: esperado
+    attributes:
+      label: O que esperavas que acontecesse?
+    validations:
+      required: true
+  - type: textarea
+    id: passos
+    attributes:
+      label: Como se repete o problema?
+      placeholder: |
+        1. Usei /links
+        2. Carreguei em Seguinte
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: onde
+    attributes:
+      label: Onde aconteceu?
+      options:
+        - No servidor do NEEI
+        - Num bot de testes
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Mais informação
+      description: Data e hora aproximadas, versão ou commit, logs sem dados privados.

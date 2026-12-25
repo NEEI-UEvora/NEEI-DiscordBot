@@ -1,0 +1,24 @@
+name: Sugerir uma funcionalidade
+description: Uma ideia nova ou uma melhoria ao que já existe
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problema
+    attributes:
+      label: Que problema queres resolver?
+      description: Conta o que é difícil ou impossível fazer hoje.
+    validations:
+      required: true
+  - type: textarea
+    id: solucao
+    attributes:
+      label: Como imaginas a solução?
+      description: Se for um comando, diz o nome, as opções e quem o deve poder usar.
+    validations:
+      required: true
+  - type: checkboxes
+    id: ajuda
+    attributes:
+      label: Queres ajudar?
+      options:
+        - label: Gostava de tentar fazer esta alteração
