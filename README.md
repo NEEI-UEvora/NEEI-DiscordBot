@@ -13,6 +13,7 @@ Bot do servidor de Discord do Núcleo de Estudantes de Engenharia Informática d
 | `/editar-links` | Abre um formulário para mudar os links de uma secção | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_DEPTEC` |
 | `/timeout` | Silencia um membro durante o tempo indicado (`20s`, `15m`, `1h`, `7d`), até 28 dias | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_DEPTEC`, `ROLE_DEPAPE` |
 | `/retirar-timeout` | Retira o silêncio de um membro antes do fim | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_DEPTEC`, `ROLE_DEPAPE` |
+| `/limpar` | Apaga as últimas mensagens do canal onde o usas, até 100. As que têm mais de 14 dias ficam, porque o Discord não deixa os bots limpá-las | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_DEPTEC`, `ROLE_DEPAPE` |
 | `/kick` | Expulsa um membro, que pode voltar com um novo convite | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_APE`, `ROLE_PRESI_DEPTEC` |
 | `/ban` | Bane um membro, depois de confirmares, e apaga as mensagens recentes dele se quiseres (`30m`, `24h`, `7d`), até 7 dias | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_APE`, `ROLE_PRESI_DEPTEC` |
 | `/ticketheader` | Abre um formulário e publica no canal a mensagem com o botão para criar tickets | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_APE`, `ROLE_PRESI_DEPTEC` |
@@ -25,7 +26,7 @@ O `/timeout`, o `/retirar-timeout`, o `/kick` e o `/ban` só funcionam com membr
 
 ### Registo da moderação
 
-O bot avisa por mensagem privada quem é silenciado, expulso ou banido, com a razão. Com `LOG_CHANNEL_ID` preenchido, também publica cada castigo nesse canal, com o membro, o moderador e a razão. Dá acesso ao canal só à equipa.
+O bot avisa por mensagem privada quem é silenciado, expulso ou banido, com a razão. Com `LOG_CHANNEL_ID` preenchido, também publica cada castigo nesse canal, com o membro, o moderador e a razão, e cada utilização do `/limpar`, com o canal, o moderador e o número de mensagens. Dá acesso ao canal só à equipa.
 
 ### Tickets
 
@@ -57,7 +58,7 @@ O bot precisa destas permissões no servidor:
 | Ver canais, enviar mensagens, inserir links, anexar ficheiros e ler o histórico | Comandos, links, tickets e registos |
 | Gerir canais | Criar e fechar tickets |
 | Criar tópicos públicos e privados | Impedir tópicos nos tickets, porque o que lá fosse escrito não era copiado |
-| Gerir mensagens, em todos os canais | Apagar o que enviou quem escreve no canal proibido |
+| Gerir mensagens, em todos os canais | `/limpar` e apagar o que enviou quem escreve no canal proibido |
 | Mencionar `@everyone`, `@here` e todos os cargos | Avisar a equipa quando abre um ticket |
 | Expulsar membros, banir membros e silenciar membros | `/kick`, `/ban`, `/timeout`, `/retirar-timeout` e canal proibido |
 
@@ -123,7 +124,7 @@ O bot lê o `local.env` e as variáveis de ambiente. Se a mesma variável existi
 | `ROLE_DEV` | Cargo de desenvolvimento, com acesso a todos os comandos e aos tickets |
 | `ROLE_DIRECAO` | Cargo da direção, com acesso a todos os comandos e aos tickets |
 | `ROLE_NEEI` | Cargo dos membros do NEEI, que podem escrever no canal proibido |
-| `ROLE_DEPAPE` | Departamento de Apoio ao Estudante (`/timeout` e `/retirar-timeout`) |
+| `ROLE_DEPAPE` | Departamento de Apoio ao Estudante (`/timeout`, `/retirar-timeout` e `/limpar`) |
 | `ROLE_PRESI_APE` | Presidente do Apoio ao Estudante (`/kick`, `/ban`, `/ticketheader` e tickets) |
 | `ROLE_VICE_PRESI_APE` | Vice-presidente do Apoio ao Estudante (tickets) |
 | `ROLE_PRESI_DEPTEC` | Presidente do Departamento Tecnológico (todos os comandos menos `/estado`) |
@@ -131,7 +132,7 @@ O bot lê o `local.env` e as variáveis de ambiente. Se a mesma variável existi
 | `FORBIDDEN_CHANNEL_ID` | Canal proibido. Sem esta variável, a funcionalidade fica desligada |
 | `AUTO_MUTE_DURATION` | Minutos de silêncio para quem escreve no canal proibido. Sem um valor válido, são 60 |
 | `LINKS_CHANNEL_ID` | Canal de onde o bot lê os links para `/links` e `/publicar-links`, e onde o `/editar-links` os guarda |
-| `LOG_CHANNEL_ID` | Canal da equipa onde o bot publica os castigos e os alertas do canal proibido. É opcional |
+| `LOG_CHANNEL_ID` | Canal da equipa onde o bot publica os castigos, os usos do `/limpar` e os alertas do canal proibido. É opcional |
 | `TICKET_LOG_CHANNEL_ID` | Canal da equipa onde o bot guarda uma cópia dos tickets fechados. É opcional |
 
 O bot dá acesso aos tickets aos cargos `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_APE` e `ROLE_VICE_PRESI_APE` que estiverem preenchidos.

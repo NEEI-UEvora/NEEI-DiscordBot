@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -24,6 +25,7 @@ const token = "MTAwMDAwMDAwMDAwMDAwMDAw.teste.teste"
 type Request struct {
 	Method string
 	Path   string // sem o prefixo da API, e.g. /channels/1/messages
+	Query  url.Values
 	Header http.Header
 	Body   string
 }
@@ -98,7 +100,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 
 	s.mu.Lock()
-	s.requests = append(s.requests, Request{r.Method, r.URL.Path, r.Header.Clone(), strings.TrimSpace(string(body))})
+	s.requests = append(s.requests, Request{r.Method, r.URL.Path, r.URL.Query(), r.Header.Clone(), strings.TrimSpace(string(body))})
 	res, ok := s.responses[r.Method+" "+r.URL.Path]
 	after := s.after[r.Method+" "+r.URL.Path]
 	s.mu.Unlock()
