@@ -62,7 +62,7 @@ O GitHub corre estas verificações em cada pull request:
 | Vulnerability Scan | O código do bot não chega a nenhuma função com uma vulnerabilidade conhecida |
 | Image Scan | A imagem não tem vulnerabilidades graves ou críticas que já tenham correção |
 
-As três primeiras têm de passar antes do merge. O GitHub não bloqueia o merge quando uma falha, por isso cabe a quem o faz confirmar.
+As três primeiras têm de passar antes do merge.
 
 As duas últimas podem falhar sem culpa do teu código, quando é divulgada uma vulnerabilidade nova numa dependência. Se isso acontecer, diz no pull request qual foi e não a ignores. A correção pode ser feita num pull request à parte.
 
@@ -181,7 +181,7 @@ Se o comando tiver opções, testa também o nome, o tipo e a obrigatoriedade de
 
 Esta parte é para quem mantém o projeto e tem permissão de escrita.
 
-1. Confirma que as verificações da `master` passaram, incluindo as de vulnerabilidades, que não bloqueiam a publicação.
+1. Confirma que as verificações da `master` passaram, incluindo as de vulnerabilidades.
 2. No GitHub, abre **Actions → Create Release → Run workflow** e escolhe a `master`. Com `dry_run` ativo, o workflow corre as verificações e compila a imagem sem publicar nada.
 3. O workflow calcula o número da versão a partir da última tag, publica a imagem e só depois cria a tag e a release.
 

@@ -19,9 +19,6 @@ Bot do servidor de Discord do Núcleo de Estudantes de Engenharia Informática d
 
 Os nomes na última coluna são as variáveis onde se guarda o ID de cada cargo. Basta ter um dos cargos indicados.
 
-> [!WARNING]
-> No `/ban`, a opção `dias` indica quantos dias de mensagens do membro são apagados (de 1 a 7). O ban não expira: só termina quando alguém o retirar nas definições do servidor.
-
 ### Tickets
 
 Quem carrega em **Criar Ticket** descreve o problema e o bot abre um canal privado. Esse canal só é visível para quem pediu ajuda, para os cargos `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_APE` e `ROLE_VICE_PRESI_APE` e para os administradores do servidor. Cada pessoa pode ter um ticket aberto de cada vez. O botão **Fechar Ticket** apaga o canal e as mensagens.
@@ -125,7 +122,7 @@ O bot lê o `local.env` e as variáveis de ambiente. Se a mesma variável existi
 Para testar os tickets, preenche `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_APE` e `ROLE_VICE_PRESI_APE`, porque o bot usa os quatro cargos ao criar o canal.
 
 <details>
-<summary>Variáveis que o bot lê mas ainda não usa</summary>
+<summary>Variáveis reservadas para funcionalidades futuras</summary>
 
 - `SERVER_ID`
 - `ROLE_DEPTEC`, `ROLE_DEPIMG`, `ROLE_DEPEV`, `ROLE_DEPASSEMBLEIA`, `ROLE_DEPFISCAL`
