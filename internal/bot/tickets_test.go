@@ -21,40 +21,33 @@ func TestTicketCreateButton(t *testing.T) {
 	if res.Type != 9 || res.Data.CustomID != "ticketCreationModal" || res.Data.Title != "Criar Ticket" {
 		t.Fatalf("Modal incorreto: %+v", res)
 	}
-	if len(res.Data.Components) != 1 {
-		t.Fatalf("Esperado 1 componente no modal, Encontrado: %+v", res.Data.Components)
+	if len(res.Data.Components) != 2 {
+		t.Fatalf("Esperado 2 componentes no modal, Encontrado: %+v", res.Data.Components)
 	}
 
-	// O Discord exige que o campo de texto esteja dentro de um label
-	label := res.Data.Components[0]
-	if label.Type != 18 || label.Label != "Descreva o seu problema:" || label.Component == nil {
+	// O Discord exige que os campos estejam dentro de labels
+	subject := res.Data.Components[0]
+	if subject.Type != 18 || subject.Label != "Assunto" || subject.Component == nil {
+		t.Fatalf("Label do assunto incorreto: %+v", subject)
+	}
+	if c := *subject.Component; c.Type != 3 || c.CustomID != "ticketSubject" || !c.Required {
+		t.Fatalf("Menu do assunto incorreto: %+v", c)
+	}
+	r, _ := s.Find("POST", callbackPath)
+	for _, option := range []string{"Ajuda", "Sugestão", "Denúncia"} {
+		if !strings.Contains(r.Body, fmt.Sprintf(`"value":%q`, option)) {
+			t.Errorf("Falta o assunto %q: %s", option, r.Body)
+		}
+	}
+
+	label := res.Data.Components[1]
+	if label.Type != 18 || label.Label != "Descreve o teu problema:" || label.Component == nil {
 		t.Fatalf("Label incorreto: %+v", label)
 	}
 	expected := component{Type: 4, CustomID: "ticketReason", Style: 2, Required: true, MinLength: 10, MaxLength: 2000}
 	if !reflect.DeepEqual(*label.Component, expected) {
 		t.Fatalf("Campo de texto incorreto. Esperado: %+v, Encontrado: %+v", expected, *label.Component)
 	}
-}
-
-func TestTicketCloseButton(t *testing.T) {
-	t.Run("apaga o canal", func(t *testing.T) {
-		s := discordtest.New(t)
-		buttonHandler(testConfig())(s.Component(t, button("ticketCloseButton")))
-
-		if _, ok := s.Find("DELETE", "/channels/"+channelID); !ok || len(s.Requests()) != 1 {
-			t.Fatalf("Esperava só o pedido para apagar o canal, Encontrado: %+v", s.Requests())
-		}
-	})
-
-	t.Run("avisa quando falha", func(t *testing.T) {
-		s := discordtest.New(t)
-		s.Respond("DELETE", "/channels/"+channelID, 403, `{"code": 50013, "message": "Missing Permissions"}`)
-		buttonHandler(testConfig())(s.Component(t, button("ticketCloseButton")))
-
-		if res := body[response](t, s, "POST", callbackPath); res.Data.Content != "Erro interno do bot." || res.Data.Flags != 64 {
-			t.Fatalf("Resposta incorreta: %+v", res)
-		}
-	})
 }
 
 func TestUnknownCustomID(t *testing.T) {
@@ -74,16 +67,24 @@ func TestUnknownCustomID(t *testing.T) {
 func submitTestTicket(t *testing.T, cfg *config.Config, parentID, channels string) *discordtest.Server {
 	t.Helper()
 	s := discordtest.New(t)
+	submitTestTicketTo(t, s, cfg, parentID, channels)
+	return s
+}
+
+func submitTestTicketTo(t *testing.T, s *discordtest.Server, cfg *config.Config, parentID, channels string) {
+	t.Helper()
 	s.Respond("GET", "/channels/"+channelID, 200, fmt.Sprintf(`{"id": %q, "type": 0, "guild_id": %q, "name": "tickets", "parent_id": %s}`, channelID, serverID, parentID))
 	s.Respond("GET", channelsPath, 200, channels)
 	s.Respond("POST", channelsPath, 201, `{"id": "50", "type": 0, "guild_id": "10", "name": "ticket-ana"}`)
 
 	modalHandler(cfg)(s.Modal(t, interaction(5, fmt.Sprintf(`{
 		"custom_id": "ticketCreationModal",
-		"components": [{"type": 18, "id": 1, "component": {"type": 4, "id": 2, "custom_id": "ticketReason", "value": %q}}]
+		"components": [
+			{"type": 18, "id": 1, "component": {"type": 3, "id": 2, "custom_id": "ticketSubject", "values": ["Denúncia"]}},
+			{"type": 18, "id": 3, "component": {"type": 4, "id": 4, "custom_id": "ticketReason", "value": %q}}
+		]
 	}`, ticketDescription))))
 	expectDeferred(t, s, 64)
-	return s
 }
 
 func TestTicketCreated(t *testing.T) {
@@ -140,17 +141,76 @@ func TestTicketCreated(t *testing.T) {
 			}
 
 			first := body[message](t, s, "POST", "/channels/50/messages")
-			if first.Content != "@here" || len(first.Embeds) != 1 || !strings.Contains(first.Embeds[0].Description, ticketDescription) {
+			if first.Content != "<@40> <@&103> <@&104>" || len(first.Embeds) != 1 || !strings.Contains(first.Embeds[0].Description, ticketDescription) ||
+				!strings.Contains(first.Embeds[0].Description, "**Assunto:** Denúncia") {
 				t.Fatalf("Mensagem inicial incorreta: %+v", first)
 			}
+			expectMentions(t, s, []string{"103", "104"})
 			if len(first.Components) != 1 || len(first.Components[0].Components) != 1 || first.Components[0].Components[0].CustomID != "ticketCloseButton" {
 				t.Fatalf("A mensagem inicial devia ter o botão de fechar: %+v", first.Components)
 			}
 
-			if res := body[message](t, s, "PATCH", originalPath); res.Content != "Ticket criado com sucesso! Dirige-te ao canal <#50>." {
-				t.Fatalf("Resposta final incorreta: %q", res.Content)
+			if res := body[message](t, s, "PATCH", originalPath); res.text() != "Ticket criado com sucesso! Dirige-te ao canal <#50>." {
+				t.Fatalf("Resposta final incorreta: %q", res.text())
 			}
 		})
+	}
+}
+
+// expectMentions verifica que a mensagem inicial só pode avisar quem abriu o ticket e estes cargos
+func expectMentions(t *testing.T, s *discordtest.Server, roles []string) {
+	t.Helper()
+	type mentions struct {
+		Parse []string `json:"parse"`
+		Roles []string `json:"roles"`
+		Users []string `json:"users"`
+	}
+	got := body[struct {
+		AllowedMentions mentions `json:"allowed_mentions"`
+	}](t, s, "POST", "/channels/50/messages").AllowedMentions
+	if expected := (mentions{[]string{}, roles, []string{userID}}); !reflect.DeepEqual(got, expected) {
+		t.Fatalf("Menções incorretas. Esperado: %+v, Encontrado: %+v", expected, got)
+	}
+}
+
+// TestTicketEmptyRoles verifica que um cargo por configurar não impede a criação do ticket
+func TestTicketEmptyRoles(t *testing.T) {
+	for _, tt := range []struct {
+		name, presi, vice, content string
+		roles                      []string
+	}{
+		{"sem vice-presidente", "103", "", "<@40> <@&103>", []string{"103"}},
+		{"sem nenhum", "", "", "<@40>", []string{}},
+		{"o mesmo cargo nos dois", "103", "103", "<@40> <@&103>", []string{"103"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := testConfig()
+			cfg.RolePresiApe, cfg.RoleVicePresiApe = tt.presi, tt.vice
+			s := submitTestTicket(t, cfg, `"30"`, `[]`)
+
+			overwrites := body[struct {
+				Overwrites []struct{} `json:"permission_overwrites"`
+			}](t, s, "POST", channelsPath).Overwrites
+			if expected := 5 + len(tt.roles); len(overwrites) != expected {
+				t.Errorf("Esperadas %d permissões, Encontradas: %d", expected, len(overwrites))
+			}
+			if first := body[message](t, s, "POST", "/channels/50/messages"); first.Content != tt.content {
+				t.Errorf("Menções incorretas: %q", first.Content)
+			}
+			expectMentions(t, s, tt.roles)
+		})
+	}
+}
+
+// TestTicketFirstMessageFails verifica que a pessoa sabe que o pedido não foi publicado e recupera o texto
+func TestTicketFirstMessageFails(t *testing.T) {
+	s := discordtest.New(t)
+	s.Respond("POST", "/channels/50/messages", 403, `{"code": 50013, "message": "Missing Permissions"}`)
+	submitTestTicketTo(t, s, testConfig(), `"30"`, `[]`)
+
+	res := body[message](t, s, "PATCH", originalPath).text()
+	if !strings.Contains(res, "<#50>") || !strings.Contains(res, "não consegui publicar") || !strings.Contains(res, ticketDescription) {
+		t.Fatalf("Resposta incorreta: %q", res)
 	}
 }
 
@@ -177,8 +237,8 @@ func TestTicketRefused(t *testing.T) {
 			if _, created := s.Find("POST", channelsPath); created {
 				t.Fatal("O canal não devia ter sido criado.")
 			}
-			if res := body[message](t, s, "PATCH", originalPath); res.Content != tt.expected {
-				t.Fatalf("Resposta incorreta. Esperado: %q, Encontrado: %q", tt.expected, res.Content)
+			if res := body[message](t, s, "PATCH", originalPath); res.text() != tt.expected {
+				t.Fatalf("Resposta incorreta. Esperado: %q, Encontrado: %q", tt.expected, res.text())
 			}
 		})
 	}

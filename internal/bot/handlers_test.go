@@ -140,7 +140,7 @@ func TestSlashCommandCooldown(t *testing.T) {
 	second := discordtest.New(t)
 	slashCommandHandler(second.SlashCommand(t, slash("teste")))
 	res := body[response](t, second, "POST", callbackPath)
-	if res.Type != 4 || res.Data.Flags != 64 || !strings.HasPrefix(res.Data.Content, "Comando em cooldown. Tente novamente em ") {
+	if res.Type != 4 || res.Data.Flags != 64 || !strings.HasPrefix(res.Data.Content, "Comando em cooldown. Tenta novamente em ") {
 		t.Fatalf("A segunda utilização devia ser recusada, Encontrado: %+v", res)
 	}
 

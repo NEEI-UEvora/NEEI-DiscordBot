@@ -67,6 +67,7 @@ func Enqueue(e *events.ApplicationCommandInteractionCreate, handler func(e *even
 	default:
 		// Buffer cheio
 		log.Warn().Msg("Buffer de requests cheio.")
-		commands.SendEphemeral(e, "Bot sobrecarregado. Tente novamente em alguns segundos.")
+		// O comando já foi confirmado, por isso o aviso tem de editar a resposta
+		commands.ReplyWarning(e, "Bot sobrecarregado. Tenta novamente em alguns segundos.")
 	}
 }

@@ -62,6 +62,11 @@ func TestTicketHeaderCommand(t *testing.T) {
 		t.Fatalf("O cooldown devia ser 5 segundos, mas é: %s ", commandFound.Cooldown)
 	}
 
+	// Um formulário não pode ser aberto depois de confirmar a interação
+	if !commandFound.OpensModal {
+		t.Fatal("O comando devia ter OpensModal.")
+	}
+
 	// Verifica as roles requeridas
 	expectedRole := []string{"roledev", "roledirecao", "rolepresiape", "rolepresideptec"}
 	if len(commandFound.RequiredRoles) != len(expectedRole) {
@@ -75,9 +80,29 @@ func TestTicketHeaderCommand(t *testing.T) {
 
 }
 
-// TestTicketHeaderHandler verifica o embed e o botão enviados para o canal
+// TestTicketHeaderHandler verifica que o comando abre o formulário já preenchido
 func TestTicketHeaderHandler(t *testing.T) {
+	s := discordtest.New(t)
+	runCommand(t, s, &config.Config{}, "ticketheader")
+	checkRequests(t, s, "POST "+callbackPath)
+
+	m := openedModal(t, s)
+	if m.CustomID != "ticketHeaderModal" || len(m.Components) != 2 {
+		t.Fatalf("Formulário incorreto: %+v", m)
+	}
+	title, text := m.Components[0].Component, m.Components[1].Component
+	if title.CustomID != "title" || title.Value != "Criar Ticket" || !title.Required || title.MaxLength != 256 {
+		t.Errorf("Campo do título incorreto: %+v", title)
+	}
+	if text.CustomID != "text" || !strings.Contains(text.Value, "Clica no botão abaixo") || !text.Required || text.MaxLength != 4000 {
+		t.Errorf("Campo do texto incorreto: %+v", text)
+	}
+}
+
+// TestTicketHeaderSubmit verifica o embed e o botão enviados para o canal
+func TestTicketHeaderSubmit(t *testing.T) {
 	const channelPath = "/channels/" + testChannelID + "/messages"
+	cfg := &config.Config{RolePresiApe: roleSupport}
 
 	tests := []struct {
 		name    string
@@ -93,11 +118,11 @@ func TestTicketHeaderHandler(t *testing.T) {
 			s := discordtest.New(t)
 			s.Respond(http.MethodPost, channelPath, tt.status, "{}")
 
-			runCommand(t, s, &config.Config{}, "ticketheader")
-			checkRequests(t, s, "POST "+channelPath, "PATCH "+replyPath)
+			submitModal(t, s, cfg, roleSupport, "ticketHeaderModal", textField("title", "Apoio"), textField("text", "Fala connosco"))
+			checkRequests(t, s, "POST "+callbackPath, "POST "+channelPath, "PATCH "+replyPath)
 
 			m := sentMessage(t, s, http.MethodPost, channelPath)
-			if len(m.Embeds) != 1 || !strings.Contains(m.Embeds[0].Description, "Clica no botão abaixo") {
+			if len(m.Embeds) != 1 || m.Embeds[0].Title != "Apoio" || m.Embeds[0].Description != "Fala connosco" {
 				t.Errorf("Embed incorreto: %+v", m.Embeds)
 			}
 			if len(m.Components) != 1 || len(m.Components[0].Components) != 1 {
@@ -108,9 +133,15 @@ func TestTicketHeaderHandler(t *testing.T) {
 				t.Errorf("Botão incorreto: %+v", button)
 			}
 
-			if content := reply(t, s).Content; content != tt.wantMsg {
+			if content := sentMessage(t, s, http.MethodPatch, replyPath).text(); content != tt.wantMsg {
 				t.Errorf("Resposta incorreta. Esperado: %q, Encontrado: %q", tt.wantMsg, content)
 			}
 		})
 	}
+
+	t.Run("sem o cargo", func(t *testing.T) {
+		s := discordtest.New(t)
+		submitModal(t, s, cfg, roleMember, "ticketHeaderModal", textField("title", "Apoio"), textField("text", "Fala connosco"))
+		checkRefused(t, s)
+	})
 }

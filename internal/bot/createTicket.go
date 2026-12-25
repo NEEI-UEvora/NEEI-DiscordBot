@@ -4,6 +4,7 @@ import (
 	"NEEI-DiscordBot/internal/commands"
 	"NEEI-DiscordBot/internal/config"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 
@@ -18,9 +19,13 @@ import (
 // ticketPermissions é o que pode fazer num ticket quem tem acesso a ele
 const ticketPermissions = discord.PermissionViewChannel | discord.PermissionSendMessages | discord.PermissionReadMessageHistory
 
+// ticketSubjects são os assuntos que se podem escolher no formulário
+var ticketSubjects = []string{"Ajuda", "Sugestão", "Denúncia"}
+
 func init() {
 	commands.AddComponent("ticketCreateButton", openTicketModal)
-	commands.AddComponent("ticketCloseButton", closeTicket)
+	commands.AddComponent("ticketCloseButton", confirmCloseTicket)
+	commands.AddComponent("ticketCloseConfirm", closeTicket)
 	commands.AddModal("ticketCreationModal", submitTicket)
 }
 
@@ -34,11 +39,18 @@ func openTicketModal(e *events.ComponentInteractionCreate, _ *config.Config, _ s
 		MinLength:   omit.Ptr(10),
 		MaxLength:   2000,
 	}
+	var subjects []discord.StringSelectMenuOption
+	for _, subject := range ticketSubjects {
+		subjects = append(subjects, discord.StringSelectMenuOption{Label: subject, Value: subject})
+	}
 	err := e.Modal(discord.ModalCreate{
 		CustomID: "ticketCreationModal",
 		Title:    "Criar Ticket",
 		Components: []discord.LayoutComponent{
-			discord.NewLabel("Descreva o seu problema:", input),
+			discord.NewLabel("Assunto", discord.StringSelectMenuComponent{
+				CustomID: "ticketSubject", Placeholder: "Escolhe o assunto", Required: true, Options: subjects,
+			}),
+			discord.NewLabel("Descreve o teu problema:", input),
 		},
 	})
 	if err != nil {
@@ -46,16 +58,10 @@ func openTicketModal(e *events.ComponentInteractionCreate, _ *config.Config, _ s
 	}
 }
 
-// closeTicket apaga o canal do ticket
-func closeTicket(e *events.ComponentInteractionCreate, _ *config.Config, _ string) {
-	err := e.Client().Rest.DeleteChannel(e.Channel().ID())
-	if err != nil {
-		log.Error().Err(err).Msg("Erro ao fechar ticket.")
-		commands.SendEphemeral(e, "Erro interno do bot.")
-		return
-	}
-
-	log.Info().Str("channel_id", e.Channel().ID().String()).Msg("Ticket fechado.")
+// ticketForm é o que a pessoa preencheu no formulário
+type ticketForm struct {
+	subject     string
+	description string
 }
 
 // submitTicket abre o ticket com a descrição do formulário
@@ -64,12 +70,15 @@ func submitTicket(e *events.ModalSubmitInteractionCreate, cfg *config.Config, _ 
 		return
 	}
 
-	description := e.Data.Text("ticketReason")
+	ticket := ticketForm{subject: "Não indicado", description: e.Data.Text("ticketReason")}
+	if subject := e.Data.StringValues("ticketSubject"); len(subject) == 1 && slices.Contains(ticketSubjects, subject[0]) {
+		ticket.subject = subject[0]
+	}
 
 	channel, err := e.Client().Rest.GetChannel(e.Channel().ID())
 	if err != nil {
 		log.Error().Err(err).Msg("Erro ao obter canal para ticket.")
-		commands.EditDeferredResponse(e, "Erro interno do bot.")
+		commands.ReplyError(e, "Erro interno do bot.")
 		return
 	}
 
@@ -79,13 +88,13 @@ func submitTicket(e *events.ModalSubmitInteractionCreate, cfg *config.Config, _ 
 		categoryID = guildChannel.ParentID()
 	}
 
-	createTicket(e, description, categoryID, cfg)
+	createTicket(e, ticket, categoryID, cfg)
 }
 
 // ticketMutex impede que dois formulários enviados ao mesmo tempo abram dois tickets
 var ticketMutex sync.Mutex
 
-func createTicket(e *events.ModalSubmitInteractionCreate, description string, categoryID *snowflake.ID, cfg *config.Config) {
+func createTicket(e *events.ModalSubmitInteractionCreate, ticket ticketForm, categoryID *snowflake.ID, cfg *config.Config) {
 	client := e.Client()
 	guildID := *e.GuildID()
 	userName := e.User().Username
@@ -96,27 +105,27 @@ func createTicket(e *events.ModalSubmitInteractionCreate, description string, ca
 	exists, err := ticketExists(client, guildID, categoryID, e.User())
 	if err != nil {
 		log.Error().Err(err).Str("component", "createTicket").Msg("Erro ao verificar existência de ticket.")
-		commands.EditDeferredResponse(e, "Erro interno do bot, tente novamente mais tarde.")
+		commands.ReplyError(e, "Erro interno do bot, tenta novamente mais tarde.")
 		return
 	}
 
 	if exists {
 		log.Info().Str("user", userName).Msg("Utilizador tentou criar um ticket, mas já existe um aberto.")
-		commands.EditDeferredResponse(e, "Já tens um ticket aberto. Por favor fecha o ticket atual antes de abrir um novo.")
+		commands.ReplyWarning(e, "Já tens um ticket aberto. Por favor fecha o ticket atual antes de abrir um novo.")
 		return
 	}
 
-	overwrites, err := ticketOverwrites(guildID, client.ApplicationID, e.User().ID, cfg)
+	access, notified, err := ticketRoles(cfg)
 	if err != nil {
-		log.Error().Err(err).Str("component", "createTicket").Msg("Erro ao definir permissões do ticket.")
-		commands.EditDeferredResponse(e, "Ocorreu um erro ao criar o ticket. Por favor tenta novamente mais tarde.")
+		log.Error().Err(err).Str("component", "createTicket").Msg("Erro ao ler os cargos dos tickets.")
+		commands.ReplyError(e, "Ocorreu um erro ao criar o ticket. Por favor tenta novamente mais tarde.")
 		return
 	}
 
 	newChannel := discord.GuildTextChannelCreate{
 		Name:                 "ticket-" + userName,
 		Topic:                ticketTopic(e.User().ID),
-		PermissionOverwrites: overwrites,
+		PermissionOverwrites: ticketOverwrites(guildID, client.ApplicationID, e.User().ID, access),
 	}
 	if categoryID != nil {
 		newChannel.ParentID = *categoryID
@@ -125,17 +134,55 @@ func createTicket(e *events.ModalSubmitInteractionCreate, description string, ca
 	channel, err := client.Rest.CreateGuildChannel(guildID, newChannel)
 	if err != nil {
 		log.Error().Err(err).Str("component", "createTicket").Msg("Erro ao criar canal de ticket.")
-		commands.EditDeferredResponse(e, "Ocorreu um erro ao criar o ticket. Por favor tenta novamente mais tarde.")
+		commands.ReplyError(e, "Ocorreu um erro ao criar o ticket. Por favor tenta novamente mais tarde.")
 		return
 	}
 
-	commands.EditDeferredResponse(e, "Ticket criado com sucesso! Dirige-te ao canal "+channel.Mention()+".")
-	initTicketMessage(client, description, channel.ID())
 	log.Info().Str("channel", channel.ID().String()).Msg("Canal de ticket criado com sucesso!")
+
+	if err := initTicketMessage(client, ticket, channel.ID(), e.User().ID, notified); err != nil {
+		log.Error().Err(err).Str("channel", channel.ID().String()).Msg("Erro ao enviar mensagem inicial do ticket.")
+		// Devolvemos a descrição, para a pessoa não ter de a escrever outra vez
+		commands.ReplyWarning(e, "O canal "+channel.Mention()+" foi criado, mas não consegui publicar lá o teu pedido nem avisar a equipa. Copia a tua descrição para lá:\n\n"+ticket.description)
+		return
+	}
+	commands.ReplySuccess(e, "Ticket criado com sucesso! Dirige-te ao canal "+channel.Mention()+".")
+}
+
+// ticketRoles devolve os cargos que têm acesso aos tickets e, desses, os que são avisados de cada novo.
+// Um cargo por configurar é ignorado, mas um inválido é um erro, para ninguém ficar sem acesso por engano.
+func ticketRoles(cfg *config.Config) (access, notified []snowflake.ID, err error) {
+	// TODO: Decidir que roles vão ter acesso a estes canais, provavelmente APE, TEC, DIR
+	for _, role := range []struct {
+		name, id string
+		notify   bool
+	}{
+		{"ROLE_DEV", cfg.RoleDev, false},
+		{"ROLE_DIRECAO", cfg.RoleDirecao, false},
+		{"ROLE_PRESI_APE", cfg.RolePresiApe, true},
+		{"ROLE_VICE_PRESI_APE", cfg.RoleVicePresiApe, true},
+	} {
+		if role.id == "" {
+			log.Warn().Str("variavel", role.name).Msg("Cargo por configurar. O ticket é criado sem ele.")
+			continue
+		}
+		roleID, err := snowflake.Parse(role.id)
+		if err != nil {
+			return nil, nil, fmt.Errorf("ID de cargo inválido em %s: %w", role.name, err)
+		}
+		// O Discord recusa listas com o mesmo cargo duas vezes
+		if !slices.Contains(access, roleID) {
+			access = append(access, roleID)
+		}
+		if role.notify && !slices.Contains(notified, roleID) {
+			notified = append(notified, roleID)
+		}
+	}
+	return access, notified, nil
 }
 
 // ticketOverwrites esconde o ticket de toda a gente, exceto do bot, de quem o abriu e dos cargos que o tratam
-func ticketOverwrites(guildID, botID, userID snowflake.ID, cfg *config.Config) ([]discord.PermissionOverwrite, error) {
+func ticketOverwrites(guildID, botID, userID snowflake.ID, roles []snowflake.ID) []discord.PermissionOverwrite {
 	overwrites := []discord.PermissionOverwrite{
 		// O cargo everyone tem o ID do servidor
 		discord.RolePermissionOverwrite{RoleID: guildID, Deny: discord.PermissionViewChannel},
@@ -143,28 +190,20 @@ func ticketOverwrites(guildID, botID, userID snowflake.ID, cfg *config.Config) (
 		discord.MemberPermissionOverwrite{UserID: botID, Allow: ticketPermissions},
 		discord.MemberPermissionOverwrite{UserID: userID, Allow: ticketPermissions},
 	}
-
-	// TODO: Decidir que roles vão ter acesso a estes canais, provavelmente APE, TEC, DIR
-	for _, role := range []string{cfg.RoleDev, cfg.RoleDirecao, cfg.RolePresiApe, cfg.RoleVicePresiApe} {
-		roleID, err := snowflake.Parse(role)
-		if err != nil {
-			return nil, fmt.Errorf("ID de cargo inválido %q: %w", role, err)
-		}
+	for _, roleID := range roles {
 		overwrites = append(overwrites, discord.RolePermissionOverwrite{RoleID: roleID, Allow: ticketPermissions})
 	}
-	return overwrites, nil
+	return overwrites
 }
 
-func initTicketMessage(client *bot.Client, description string, channelID snowflake.ID) {
+// initTicketMessage publica o pedido no ticket e avisa quem o abriu e os cargos dados
+func initTicketMessage(client *bot.Client, ticket ticketForm, channelID, userID snowflake.ID, roles []snowflake.ID) error {
 	// Definimos o embed
 	embed := discord.Embed{
 		Title:       "Ticket",
-		Description: "**Descrição do ticket:**\n" + description + "\n\n" + "Se já não precisas de ajuda ou se o teu problema foi resolvido, por favor fecha o ticket clicando no botão abaixo.",
-		Color:       0xffffff,
-		Footer: &discord.EmbedFooter{
-			Text:    "Núcleo de Estudantes de Engenharia Informática",
-			IconURL: "https://www.cm-evora.pt/wp-content/uploads/2021/09/NEEI.jpg",
-		},
+		Description: "**Assunto:** " + ticket.subject + "\n\n**Descrição do ticket:**\n" + ticket.description + "\n\n" + "Se já não precisas de ajuda ou se o teu problema foi resolvido, por favor fecha o ticket clicando no botão abaixo.",
+		Color:       commands.ColorDefault,
+		Footer:      commands.Footer(),
 	}
 
 	// Definimos o botão
@@ -177,17 +216,23 @@ func initTicketMessage(client *bot.Client, description string, channelID snowfla
 		},
 	}
 
+	mentions := []string{discord.UserMention(userID)}
+	for _, roleID := range roles {
+		mentions = append(mentions, discord.RoleMention(roleID))
+	}
+
 	// Agora juntamos embed e button para enviar
 	_, err := client.Rest.CreateMessage(channelID, discord.MessageCreate{
-		Content: "@here",
+		Content: strings.Join(mentions, " "),
 		Embeds:  []discord.Embed{embed},
 		Components: []discord.LayoutComponent{
 			discord.NewActionRow(button),
 		},
+		AllowedMentions: &discord.AllowedMentions{
+			Parse: []discord.AllowedMentionType{}, Users: []snowflake.ID{userID}, Roles: append([]snowflake.ID{}, roles...),
+		},
 	})
-	if err != nil {
-		log.Error().Err(err).Str("channel", channelID.String()).Msg("Erro ao enviar mensagem inicial do ticket.")
-	}
+	return err
 }
 
 // ticketTopicPrefix distingue o tópico escrito pelo bot de um escrito pela equipa

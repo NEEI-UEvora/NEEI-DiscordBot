@@ -71,7 +71,7 @@ func slashCommandHandler(e *events.ApplicationCommandInteractionCreate) {
 						Msg("Comando em cooldown.")
 
 					// Respondemos com um ephemeral para avisar o user
-					commands.SendEphemeral(e, fmt.Sprintf("Comando em cooldown. Tente novamente em %.1f segundos.", remaining.Seconds()))
+					commands.SendEphemeral(e, fmt.Sprintf("Comando em cooldown. Tenta novamente em %.1f segundos.", remaining.Seconds()))
 					return
 				}
 			}
