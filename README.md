@@ -8,26 +8,36 @@ Bot do servidor de Discord do Núcleo de Estudantes de Engenharia Informática d
 
 | Comando | O que faz | Quem pode usar |
 |---------|-----------|----------------|
-| `/links` | Mostra os links úteis do NEEI, com botões para mudar de secção | Toda a gente |
-| `/hello` | Responde `Hello World!`, para confirmar que o bot está ligado | `ROLE_DEV`, `ROLE_DIRECAO` |
-| `/echo` | Envia no canal o texto que escreveres | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_DEPTEC`, `ROLE_VICE_PRESI_DEPTEC` |
+| `/links` | Mostra os links úteis do NEEI, com um menu para escolher a secção | Toda a gente |
+| `/publicar-links` | Publica uma secção de links num canal, ou atualiza a que o bot já lá publicou | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_DEPTEC` |
+| `/editar-links` | Abre um formulário para mudar os links de uma secção | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_DEPTEC` |
 | `/timeout` | Silencia um membro durante o tempo indicado (`20s`, `15m`, `1h`, `7d`), até 28 dias | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_DEPTEC`, `ROLE_DEPAPE` |
+| `/retirar-timeout` | Retira o silêncio de um membro antes do fim | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_DEPTEC`, `ROLE_DEPAPE` |
 | `/kick` | Expulsa um membro, que pode voltar com um novo convite | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_APE`, `ROLE_PRESI_DEPTEC` |
-| `/ban` | Bane um membro e, se quiseres, apaga as mensagens recentes dele (`30m`, `24h`, `7d`), até 7 dias | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_APE`, `ROLE_PRESI_DEPTEC` |
-| `/ticketheader` | Publica no canal a mensagem com o botão para criar tickets | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_APE`, `ROLE_PRESI_DEPTEC` |
-| `/webhookmsg` | Publica uma secção de links no canal que escolheres | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_DEPTEC` |
+| `/ban` | Bane um membro, depois de confirmares, e apaga as mensagens recentes dele se quiseres (`30m`, `24h`, `7d`), até 7 dias | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_APE`, `ROLE_PRESI_DEPTEC` |
+| `/ticketheader` | Abre um formulário e publica no canal a mensagem com o botão para criar tickets | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_APE`, `ROLE_PRESI_DEPTEC` |
+| `/echo` | Envia no canal o texto que escreveres. Sem texto, abre um formulário para criar uma mensagem com título e cor, que podes ver antes de publicar | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_DEPTEC`, `ROLE_VICE_PRESI_DEPTEC` |
+| `/estado` | Mostra a latência, desde quando o bot está ligado e as configurações em falta | `ROLE_DEV`, `ROLE_DIRECAO` |
 
 Os nomes na última coluna são as variáveis onde se guarda o ID de cada cargo. Basta ter um dos cargos indicados.
 
 O `/timeout`, o `/kick` e o `/ban` só funcionam com membros cujo cargo mais alto esteja abaixo do teu. O cargo do bot também tem de estar acima do deles.
 
+### Registo da moderação
+
+O bot avisa por mensagem privada quem é silenciado, expulso ou banido, com a razão. Com `LOG_CHANNEL_ID` preenchido, também publica cada castigo nesse canal, com o membro, o moderador e a razão. Dá acesso ao canal só à equipa.
+
 ### Tickets
 
-Quem carrega em **Criar Ticket** descreve o problema e o bot abre um canal privado. Esse canal só é visível para quem pediu ajuda, para os cargos `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_APE` e `ROLE_VICE_PRESI_APE` e para os administradores do servidor. Cada pessoa pode ter um ticket aberto de cada vez. O botão **Fechar Ticket** apaga o canal e as mensagens.
+Quem carrega em **Criar Ticket** escolhe o assunto, descreve o problema e o bot abre um canal privado. Esse canal só é visível para quem pediu ajuda, para os cargos `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_APE` e `ROLE_VICE_PRESI_APE` e para os administradores do servidor. Cada pessoa pode ter um ticket aberto de cada vez. O botão **Fechar Ticket** pede confirmação e apaga o canal e as mensagens.
+
+Com `TICKET_LOG_CHANNEL_ID` preenchido, o bot guarda nesse canal uma cópia do ticket em texto antes de o apagar. Os tickets podem ter dados pessoais, por isso decide primeiro quem pode ver o canal e durante quanto tempo guardam as cópias.
 
 ### Canal proibido
 
-O bot apaga as mensagens enviadas no canal `FORBIDDEN_CHANNEL_ID` e silencia quem as enviou durante `AUTO_MUTE_DURATION` minutos. Serve para travar contas de spam. Quem tem o cargo `ROLE_NEEI` pode escrever lá sem ser silenciado.
+O bot apaga as mensagens enviadas no canal `FORBIDDEN_CHANNEL_ID` e silencia quem as enviou durante `AUTO_MUTE_DURATION` minutos. Serve para travar contas de spam. Quem tem o cargo `ROLE_NEEI`, ou pode usar o `/timeout`, pode escrever lá sem ser silenciado.
+
+O bot apaga também o que essa pessoa enviou nos outros canais nos últimos 10 minutos. Com `LOG_CHANNEL_ID` preenchido, avisa a equipa nesse canal, com botões para banir, expulsar ou retirar o silêncio. Quando arranca, publica no canal proibido um aviso para ninguém lá escrever, se ainda não houver um.
 
 ## Correr o bot no teu computador
 
@@ -37,18 +47,18 @@ Precisas de [Go](https://go.dev/doc/install) 1.26 ou mais recente, ou de [Docker
 
 1. Cria uma aplicação no [Discord Developer Portal](https://discord.com/developers/applications).
 2. Na página **Bot**, gera o token e guarda-o. Quem tiver o token controla o bot, por isso não o partilhes.
-3. Na mesma página, ativa **Message Content Intent**. Sem isto, o bot não consegue ler os links do canal de links.
+3. Na mesma página, ativa **Message Content Intent**. Sem isto, o bot não consegue ler os links do canal de links nem copiar os tickets.
 4. Em **OAuth2**, cria um convite com os scopes `bot` e `applications.commands` e adiciona o bot ao servidor de testes.
 
 O bot precisa destas permissões no servidor:
 
 | Permissão | Para que serve |
 |-----------|----------------|
-| Ver canais, enviar mensagens, inserir links e ler o histórico | Comandos, links e tickets |
+| Ver canais, enviar mensagens, inserir links, anexar ficheiros e ler o histórico | Comandos, links, tickets e registos |
 | Gerir canais | Criar e fechar tickets |
-| Gerir mensagens | Apagar mensagens do canal proibido |
+| Gerir mensagens, em todos os canais | Apagar o que enviou quem escreve no canal proibido |
 | Mencionar `@everyone`, `@here` e todos os cargos | Avisar a equipa quando abre um ticket |
-| Expulsar membros, banir membros e silenciar membros | `/kick`, `/ban`, `/timeout` e canal proibido |
+| Expulsar membros, banir membros e silenciar membros | `/kick`, `/ban`, `/timeout`, `/retirar-timeout` e canal proibido |
 
 ### 2. Criar o `local.env`
 
@@ -84,7 +94,7 @@ make up
 
 O `make up` ocupa o terminal e mostra os logs. Para o parar, usa `Ctrl+C`. Para remover também o container, corre `make down`.
 
-Quando vires `Bot iniciado com sucesso!` e `Comando carregado com sucesso!` nos logs, experimenta `/hello` no servidor de testes.
+Quando vires `Bot iniciado com sucesso!` e `Comando carregado com sucesso!` nos logs, experimenta `/estado` no servidor de testes.
 
 <details>
 <summary>Usar Docker sem o <code>make</code></summary>
@@ -112,16 +122,18 @@ O bot lê o `local.env` e as variáveis de ambiente. Se a mesma variável existi
 | `ROLE_DEV` | Cargo de desenvolvimento, com acesso a todos os comandos e aos tickets |
 | `ROLE_DIRECAO` | Cargo da direção, com acesso a todos os comandos e aos tickets |
 | `ROLE_NEEI` | Cargo dos membros do NEEI, que podem escrever no canal proibido |
-| `ROLE_DEPAPE` | Departamento de Apoio ao Estudante (`/timeout`) |
+| `ROLE_DEPAPE` | Departamento de Apoio ao Estudante (`/timeout` e `/retirar-timeout`) |
 | `ROLE_PRESI_APE` | Presidente do Apoio ao Estudante (`/kick`, `/ban`, `/ticketheader` e tickets) |
 | `ROLE_VICE_PRESI_APE` | Vice-presidente do Apoio ao Estudante (tickets) |
-| `ROLE_PRESI_DEPTEC` | Presidente do Departamento Tecnológico (todos os comandos menos `/hello`) |
+| `ROLE_PRESI_DEPTEC` | Presidente do Departamento Tecnológico (todos os comandos menos `/estado`) |
 | `ROLE_VICE_PRESI_DEPTEC` | Vice-presidente do Departamento Tecnológico (`/echo`) |
 | `FORBIDDEN_CHANNEL_ID` | Canal proibido. Sem esta variável, a funcionalidade fica desligada |
 | `AUTO_MUTE_DURATION` | Minutos de silêncio para quem escreve no canal proibido. Sem um valor válido, são 60 |
-| `LINKS_CHANNEL_ID` | Canal de onde o bot lê os links para `/links` e `/webhookmsg` |
+| `LINKS_CHANNEL_ID` | Canal de onde o bot lê os links para `/links` e `/publicar-links`, e onde o `/editar-links` os guarda |
+| `LOG_CHANNEL_ID` | Canal da equipa onde o bot publica os castigos e os alertas do canal proibido. É opcional |
+| `TICKET_LOG_CHANNEL_ID` | Canal da equipa onde o bot guarda uma cópia dos tickets fechados. É opcional |
 
-Para testar os tickets, preenche `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_APE` e `ROLE_VICE_PRESI_APE`, porque o bot usa os quatro cargos ao criar o canal.
+O bot dá acesso aos tickets aos cargos `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_APE` e `ROLE_VICE_PRESI_APE` que estiverem preenchidos.
 
 <details>
 <summary>Variáveis reservadas para funcionalidades futuras</summary>
@@ -143,7 +155,7 @@ Nome do link | https://exemplo.pt
 Nome de outro link | https://exemplo.pt/outro
 ```
 
-As secções aceites são `links-uteis`, `drives-resumos`, `genericos` e `redes-sociais`. Se houver duas mensagens para a mesma secção, conta a mais recente.
+As secções aceites são `links-uteis`, `drives-resumos`, `genericos` e `redes-sociais`. Se houver duas mensagens para a mesma secção, conta a mais recente. O `/editar-links` escreve estas mensagens por ti.
 
 ## Produção
 

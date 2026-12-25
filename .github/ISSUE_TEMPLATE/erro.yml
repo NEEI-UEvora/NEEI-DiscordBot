@@ -26,7 +26,7 @@ body:
       label: Como se repete o problema?
       placeholder: |
         1. Usei /links
-        2. Carreguei em Seguinte
+        2. Escolhi outra secção no menu
         3. ...
     validations:
       required: true

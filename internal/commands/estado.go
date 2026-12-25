@@ -74,7 +74,7 @@ func latencyText(client *bot.Client) string {
 // missingSettings diz que variáveis estão vazias e o que deixa de funcionar com cada uma. Nunca mostra os valores.
 func missingSettings(cfg *config.Config) []string {
 	settings := []struct{ name, value, effect string }{
-		{"LINKS_CHANNEL_ID", cfg.LinksChannelID, "o `/links` não funciona"},
+		{"LINKS_CHANNEL_ID", cfg.LinksChannelID, "o `/links`, o `/publicar-links` e o `/editar-links` não funcionam"},
 		{"FORBIDDEN_CHANNEL_ID", cfg.MuteChannelID, "ninguém é silenciado por escrever no canal proibido"},
 		{"LOG_CHANNEL_ID", cfg.LogChannelID, "os castigos não são publicados no canal de registo"},
 		{"TICKET_LOG_CHANNEL_ID", cfg.TicketLogChannelID, "os tickets são apagados sem guardar uma cópia"},

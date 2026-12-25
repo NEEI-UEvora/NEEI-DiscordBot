@@ -32,19 +32,19 @@ type modal struct {
 	} `json:"components"`
 }
 
-// callback é a primeira resposta do bot a uma interação
-type callback[T any] struct {
+// modalCallback é a primeira resposta do bot a uma interação
+type modalCallback[T any] struct {
 	Type int `json:"type"`
 	Data T   `json:"data"`
 }
 
-func readCallback[T any](t *testing.T, s *discordtest.Server) callback[T] {
+func readModalCallback[T any](t *testing.T, s *discordtest.Server) modalCallback[T] {
 	t.Helper()
 	r, ok := s.Find(http.MethodPost, callbackPath)
 	if !ok {
 		t.Fatalf("O bot não respondeu à interação: %+v", s.Requests())
 	}
-	var c callback[T]
+	var c modalCallback[T]
 	if err := json.Unmarshal([]byte(r.Body), &c); err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +54,7 @@ func readCallback[T any](t *testing.T, s *discordtest.Server) callback[T] {
 // openedModal devolve o formulário aberto pelo bot
 func openedModal(t *testing.T, s *discordtest.Server) modal {
 	t.Helper()
-	c := readCallback[modal](t, s)
+	c := readModalCallback[modal](t, s)
 	if c.Type != 9 {
 		t.Fatalf("Esperava um formulário, Encontrado: %+v", c)
 	}
@@ -67,9 +67,9 @@ type flaggedMessage struct {
 }
 
 // callbackMessage devolve a mensagem com que o bot respondeu
-func callbackMessage(t *testing.T, s *discordtest.Server) callback[flaggedMessage] {
+func callbackMessage(t *testing.T, s *discordtest.Server) modalCallback[flaggedMessage] {
 	t.Helper()
-	return readCallback[flaggedMessage](t, s)
+	return readModalCallback[flaggedMessage](t, s)
 }
 
 // checkRefused verifica que o bot só respondeu que falta o cargo

@@ -117,6 +117,8 @@ func pingHandler(e *events.ApplicationCommandInteractionCreate) {
 | `RequiredRoles` | Cargos que podem usar o comando. Com `nil`, toda a gente pode |
 | `Cooldown` | Tempo que cada pessoa espera até poder repetir o comando, no máximo 10 minutos |
 | `Ephemeral` | Com `true`, só quem usou o comando vê a resposta |
+| `OpensModal` | Com `true`, o bot não confirma a interação e o handler tem de abrir logo um formulário |
+| `Autocomplete` | Função opcional que sugere valores enquanto a pessoa escreve as opções |
 
 O Discord só espera três segundos por uma resposta. Para não perder a interação, o bot confirma-a antes de chamar o teu handler. É por isso que o handler responde com `EditDeferredResponse`. Se usares `e.CreateMessage`, o Discord devolve um erro, porque a interação já foi confirmada.
 

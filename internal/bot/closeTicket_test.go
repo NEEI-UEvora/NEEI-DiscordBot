@@ -54,7 +54,7 @@ func confirmClose(t *testing.T, s *discordtest.Server, cfg *config.Config) {
 	buttonHandler(cfg)(s.Component(t, button("ticketCloseConfirm")))
 }
 
-func count(s *discordtest.Server, method, path string) (n int) {
+func countRequests(s *discordtest.Server, method, path string) (n int) {
 	for _, r := range s.Requests() {
 		if r.Method == method && r.Path == path {
 			n++
@@ -66,7 +66,7 @@ func count(s *discordtest.Server, method, path string) (n int) {
 // expectNotDeleted verifica que o canal ficou intacto e que a pessoa sabe porquê
 func expectNotDeleted(t *testing.T, s *discordtest.Server, reason string) {
 	t.Helper()
-	if count(s, "DELETE", ticketPath) != 0 {
+	if countRequests(s, "DELETE", ticketPath) != 0 {
 		t.Fatal("O canal não devia ter sido apagado.")
 	}
 	if res := body[message](t, s, "PATCH", originalPath).text(); !strings.Contains(res, reason) {
@@ -119,7 +119,7 @@ func TestTicketCloseWithoutLog(t *testing.T) {
 	if first := s.Requests()[0]; first.Path != callbackPath || !strings.Contains(first.Body, `"type":6`) {
 		t.Fatalf("A interação devia ser confirmada antes de tudo: %+v", first)
 	}
-	if count(s, "DELETE", ticketPath) != 1 || count(s, "GET", ticketMessagesPath) != 0 || len(s.Requests()) != 3 {
+	if countRequests(s, "DELETE", ticketPath) != 1 || countRequests(s, "GET", ticketMessagesPath) != 0 || len(s.Requests()) != 3 {
 		t.Fatalf("Devia só ler e apagar o canal: %+v", s.Requests())
 	}
 }
@@ -193,7 +193,7 @@ func TestTicketCloseUnknownOwner(t *testing.T) {
 	if payload, _, _ := readLog(t, s); !strings.Contains(payload, "Desconhecido") {
 		t.Errorf("Sem o tópico do bot não se sabe quem abriu: %s", payload)
 	}
-	if count(s, "DELETE", ticketPath) != 1 {
+	if countRequests(s, "DELETE", ticketPath) != 1 {
 		t.Error("O ticket devia ter sido apagado.")
 	}
 }
@@ -242,7 +242,7 @@ func TestTicketCloseHiddenContent(t *testing.T) {
 		if _, _, file := readLog(t, s); !strings.Contains(file, "[mensagem sem texto]") {
 			t.Errorf("Conversa incorreta: %s", file)
 		}
-		if count(s, "DELETE", ticketPath) != 1 {
+		if countRequests(s, "DELETE", ticketPath) != 1 {
 			t.Error("O ticket devia ter sido apagado.")
 		}
 	})
@@ -253,7 +253,7 @@ func TestTicketCloseRefused(t *testing.T) {
 		s := newTicketServer(t, "geral", `"Conversa geral"`)
 		confirmClose(t, s, ticketLogConfig())
 		expectNotDeleted(t, s, "não é um ticket")
-		if count(s, "POST", ticketLogPath) != 0 {
+		if countRequests(s, "POST", ticketLogPath) != 0 {
 			t.Error("A conversa não devia ter sido copiada.")
 		}
 	})
@@ -287,7 +287,7 @@ func TestTicketCloseConcurrent(t *testing.T) {
 	}
 	group.Wait()
 
-	if copies, deletes := count(s, "POST", ticketLogPath), count(s, "DELETE", ticketPath); copies != 1 || deletes != 1 {
+	if copies, deletes := countRequests(s, "POST", ticketLogPath), countRequests(s, "DELETE", ticketPath); copies != 1 || deletes != 1 {
 		t.Fatalf("Esperada 1 cópia e 1 canal apagado, Encontrado: %d e %d", copies, deletes)
 	}
 }
