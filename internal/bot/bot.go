@@ -12,6 +12,7 @@ import (
 
 	"github.com/disgoorg/disgo"
 	"github.com/disgoorg/disgo/bot"
+	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/events"
 	"github.com/disgoorg/disgo/gateway"
 	"github.com/disgoorg/disgo/rest"
@@ -78,44 +79,20 @@ func Start(ctx context.Context, token string, cfg *config.Config) (*bot.Client, 
 		return nil, fmt.Errorf("erro ao iniciar o bot: %w", err)
 	}
 
-	// Limpamos comandos antigos que já não existem no registo local
-	cleanStaleCommands(goBot, logger)
-
-	// Damos load nos comandos
-	logger.Info().Int("count", len(commands.ComandosApresentar)).Msg("Carregando comandos...")
-	for _, comm := range commands.ComandosApresentar {
-
-		// Usamos outro subLogger para cada comando
-		commLogger := logger.With().Str("command", comm.Name).Logger()
-
-		_, err := goBot.Rest.CreateGlobalCommand(goBot.ApplicationID, comm)
-		if err != nil {
-			commLogger.Error().Err(err).Msg("Falha ao carregar comando.")
-			return nil, fmt.Errorf("erro ao carregar comando: %w", err)
-		}
-
-		commLogger.Info().Msg("Comando carregado com sucesso!")
+	// Enviamos a lista toda num só pedido. Um pedido por comando chegava ao limite do Discord e parava 20 segundos.
+	// O Discord remove os comandos que não estiverem na lista.
+	definitions := make([]discord.ApplicationCommandCreate, len(commands.ComandosApresentar))
+	for i, comm := range commands.ComandosApresentar {
+		definitions[i] = comm
 	}
+	registered, err := goBot.Rest.SetGlobalCommands(goBot.ApplicationID, definitions)
+	if err != nil {
+		logger.Error().Err(err).Msg("Falha ao carregar comandos.")
+		return nil, fmt.Errorf("erro ao carregar comandos: %w", err)
+	}
+	logger.Info().Int("count", len(registered)).Msg("Comandos carregados com sucesso!")
 
 	forbidden.ensureWarning(goBot)
 
 	return goBot, nil
-}
-
-// cleanStaleCommands remove do Discord comandos que já não existem no registo local
-func cleanStaleCommands(client *bot.Client, logger zerolog.Logger) {
-	registeredCmds, err := client.Rest.GetGlobalCommands(client.ApplicationID, false)
-	if err != nil {
-		logger.Warn().Err(err).Msg("Não foi possível listar comandos do Discord para limpeza.")
-		return
-	}
-
-	for _, cmd := range registeredCmds {
-		if _, exists := commands.CommandMap[cmd.Name()]; !exists {
-			logger.Info().Str("command", cmd.Name()).Msg("A remover comando obsoleto do Discord.")
-			if err := client.Rest.DeleteGlobalCommand(client.ApplicationID, cmd.ID()); err != nil {
-				logger.Warn().Err(err).Str("command", cmd.Name()).Msg("Falha ao remover comando obsoleto.")
-			}
-		}
-	}
 }

@@ -34,6 +34,7 @@ type fakeDiscord struct {
 
 	mu       sync.Mutex
 	requests []string
+	commands string // Lista de comandos que o bot enviou
 }
 
 func (f *fakeDiscord) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -52,12 +53,13 @@ func (f *fakeDiscord) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case path == "/gateway":
 		_, _ = io.WriteString(w, `{"url": "`+strings.Replace(f.url, "http", "ws", 1)+`"}`)
 	case r.Method == http.MethodGet:
-		_, _ = io.WriteString(w, `[
-			{"id": "1", "type": 1, "application_id": "100000000000000000", "name": "teste", "description": "Atual", "version": "1"},
-			{"id": "2", "type": 1, "application_id": "100000000000000000", "name": "antigo", "description": "Obsoleto", "version": "1"}
-		]`)
-	case r.Method == http.MethodDelete:
-		w.WriteHeader(http.StatusNoContent)
+		_, _ = io.WriteString(w, `[]`)
+	case r.Method == http.MethodPut:
+		body, _ := io.ReadAll(r.Body)
+		f.mu.Lock()
+		f.commands = string(body)
+		f.mu.Unlock()
+		_, _ = io.WriteString(w, `[{"id": "1", "type": 1, "application_id": "100000000000000000", "name": "teste", "description": "Atual", "version": "1"}]`)
 	default:
 		_, _ = io.WriteString(w, `{"id": "1", "type": 1, "application_id": "100000000000000000", "name": "teste", "description": "Atual", "version": "1"}`)
 	}
@@ -147,7 +149,7 @@ func TestStart(t *testing.T) {
 
 	oldMap, oldList := commands.CommandMap, commands.ComandosApresentar
 	commands.CommandMap = map[string]commands.BotCommand{"teste": {}}
-	commands.ComandosApresentar = []discord.SlashCommandCreate{{Name: "teste", Description: "Atual"}}
+	commands.ComandosApresentar = []discord.SlashCommandCreate{{Name: "teste", Description: "Atual"}, {Name: "outro", Description: "Atual"}}
 	t.Cleanup(func() { commands.CommandMap, commands.ComandosApresentar = oldMap, oldList })
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -158,14 +160,19 @@ func TestStart(t *testing.T) {
 	}
 	defer client.Close(ctx)
 
-	// O comando obsoleto é apagado, o atual é registado e o aviso é publicado no canal proibido
+	// Os comandos vão todos num pedido, que substitui os que lá estavam, e o aviso é publicado no canal proibido
 	const commandsPath = "/applications/100000000000000000/commands"
-	expected := []string{"GET /gateway", "GET " + commandsPath, "DELETE " + commandsPath + "/2", "POST " + commandsPath,
+	expected := []string{"GET /gateway", "PUT " + commandsPath,
 		"GET /channels/21/messages", "POST /channels/21/messages"}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if !slices.Equal(f.requests, expected) {
 		t.Fatalf("Pedidos incorretos. Esperado: %v, Encontrado: %v", expected, f.requests)
+	}
+	for _, name := range []string{`"name":"teste"`, `"name":"outro"`} {
+		if !strings.Contains(f.commands, name) {
+			t.Errorf("Falta %s na lista enviada: %s", name, f.commands)
+		}
 	}
 }
 

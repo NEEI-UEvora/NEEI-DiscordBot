@@ -99,9 +99,8 @@ func LoadConfig() (*Config, error) {
 	// Lemos o ficheiro .env
 	if err := viper.ReadInConfig(); err != nil {
 		var configFileNotFoundError viper.ConfigFileNotFoundError
-		if errors.As(err, &configFileNotFoundError) {
-			log.Warn().Msg("Ficheiro local.env não encontrado.")
-		} else {
+		// No Docker o ficheiro não existe, porque as variáveis já vêm do ambiente
+		if !errors.As(err, &configFileNotFoundError) {
 			return nil, err
 		}
 	}
@@ -114,7 +113,7 @@ func LoadConfig() (*Config, error) {
 
 	// Verificamos campos obrigatórios
 	if config.Token == "" {
-		log.Fatal().Msg("ERRO: TOKEN vazio; verifique o arquivo local.env")
+		log.Fatal().Msg("ERRO: TOKEN vazio; verifica o local.env ou as variáveis de ambiente")
 		return nil, fmt.Errorf("TOKEN vazio no local.env")
 	}
 

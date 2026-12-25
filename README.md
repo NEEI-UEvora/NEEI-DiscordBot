@@ -95,7 +95,7 @@ make up
 
 O `make up` ocupa o terminal e mostra os logs. Para o parar, usa `Ctrl+C`. Para remover também o container, corre `make down`.
 
-Quando vires `Bot iniciado com sucesso!` e `Comando carregado com sucesso!` nos logs, experimenta `/estado` no servidor de testes.
+Quando vires `Bot iniciado com sucesso!` e `Comandos carregados com sucesso!` nos logs, experimenta `/estado` no servidor de testes.
 
 <details>
 <summary>Usar Docker sem o <code>make</code></summary>
