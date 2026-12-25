@@ -72,17 +72,32 @@ type Case struct {
 
 // Timeout silencia o membro, avisa-o por mensagem privada e regista a ação
 func (c Case) Timeout(client *bot.Client, cfg *config.Config) error {
-	until := time.Now().Add(c.Duration)
-	_, err := client.Rest.UpdateMember(c.GuildID, c.Target.ID, discord.MemberUpdate{
-		CommunicationDisabledUntil: omit.NewPtr(until),
-	}, c.auditReason())
+	until, err := c.Mute(client)
 	if err != nil {
 		return err
 	}
 
-	c.notify(client, fmt.Sprintf("Foste silenciado no servidor do NEEI até <t:%d:f>.", until.Unix()))
+	c.NotifyTimeout(client, until, "")
 	c.log(client, cfg, "🔇 Membro silenciado", ColorWarning, discord.EmbedField{Name: "Até", Value: fmt.Sprintf("<t:%d:f>", until.Unix())})
 	return nil
+}
+
+// Mute só silencia o membro, para quem trata do aviso e do registo de outra forma. Devolve o fim do silêncio.
+func (c Case) Mute(client *bot.Client) (time.Time, error) {
+	until := time.Now().Add(c.Duration)
+	_, err := client.Rest.UpdateMember(c.GuildID, c.Target.ID, discord.MemberUpdate{
+		CommunicationDisabledUntil: omit.NewPtr(until),
+	}, c.auditReason())
+	return until, err
+}
+
+// NotifyTimeout avisa o membro silenciado por mensagem privada. A explicação é opcional.
+func (c Case) NotifyTimeout(client *bot.Client, until time.Time, explanation string) {
+	msg := fmt.Sprintf("Foste silenciado no servidor do NEEI até <t:%d:f>.", until.Unix())
+	if explanation != "" {
+		msg += "\n" + explanation
+	}
+	c.notify(client, msg)
 }
 
 // RemoveTimeout retira o silêncio do membro e regista a ação

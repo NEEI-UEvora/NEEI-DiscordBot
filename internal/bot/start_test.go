@@ -158,9 +158,10 @@ func TestStart(t *testing.T) {
 	}
 	defer client.Close(ctx)
 
-	// O comando obsoleto é apagado e o atual é registado
+	// O comando obsoleto é apagado, o atual é registado e o aviso é publicado no canal proibido
 	const commandsPath = "/applications/100000000000000000/commands"
-	expected := []string{"GET /gateway", "GET " + commandsPath, "DELETE " + commandsPath + "/2", "POST " + commandsPath}
+	expected := []string{"GET /gateway", "GET " + commandsPath, "DELETE " + commandsPath + "/2", "POST " + commandsPath,
+		"GET /channels/21/messages", "POST /channels/21/messages"}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if !slices.Equal(f.requests, expected) {

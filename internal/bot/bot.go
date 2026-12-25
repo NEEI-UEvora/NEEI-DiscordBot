@@ -32,6 +32,11 @@ func Start(ctx context.Context, token string, cfg *config.Config) (*bot.Client, 
 	// Iniciamos o cleaner de cooldowns
 	startCooldownCleaner(ctx)
 
+	// Preparamos o canal proibido
+	forbidden := newForbiddenChannel(cfg)
+	forbidden.startCleaner(ctx)
+	forbidden.registerButtons()
+
 	// Criamos o bot
 	goBot, err := disgo.New(token,
 		// Os logs do disgo passam a usar o nosso logger
@@ -59,7 +64,7 @@ func Start(ctx context.Context, token string, cfg *config.Config) (*bot.Client, 
 		bot.WithEventListenerFunc(autocompleteHandler),
 		bot.WithEventListenerFunc(buttonHandler(cfg)),
 		bot.WithEventListenerFunc(modalHandler(cfg)),
-		bot.WithEventListenerFunc(messageCreateHandler(cfg)),
+		bot.WithEventListenerFunc(forbidden.onMessage),
 	)
 	if err != nil {
 		logger.Error().Err(err).Msg("Falha ao criar sessão do bot.")
@@ -91,6 +96,8 @@ func Start(ctx context.Context, token string, cfg *config.Config) (*bot.Client, 
 
 		commLogger.Info().Msg("Comando carregado com sucesso!")
 	}
+
+	forbidden.ensureWarning(goBot)
 
 	return goBot, nil
 }
