@@ -1,18 +1,27 @@
 package commands
 
 import (
-	"github.com/bwmarrin/discordgo"
+	"github.com/disgoorg/disgo/bot"
+	"github.com/disgoorg/disgo/discord"
+	"github.com/disgoorg/disgo/rest"
+	"github.com/disgoorg/snowflake/v2"
 	"github.com/rs/zerolog/log"
 )
 
+// Interaction é o que os comandos, os botões e os modals têm em comum para responder
+type Interaction interface {
+	Client() *bot.Client
+	ApplicationID() snowflake.ID
+	Token() string
+	CreateMessage(messageCreate discord.MessageCreate, opts ...rest.RequestOpt) error
+	DeferCreateMessage(ephemeral bool, opts ...rest.RequestOpt) error
+}
+
 // SendEphemeral envia um ephemeral (generalizado)
-func SendEphemeral(s *discordgo.Session, i *discordgo.InteractionCreate, msg string) {
-	err := s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
-		Type: discordgo.InteractionResponseChannelMessageWithSource,
-		Data: &discordgo.InteractionResponseData{
-			Content: msg,
-			Flags:   discordgo.MessageFlagsEphemeral,
-		},
+func SendEphemeral(e Interaction, msg string) {
+	err := e.CreateMessage(discord.MessageCreate{
+		Content: msg,
+		Flags:   discord.MessageFlagEphemeral,
 	})
 	if err != nil {
 		log.Error().Err(err).Msg("Erro ao responder (Ephemeral).")
@@ -20,16 +29,8 @@ func SendEphemeral(s *discordgo.Session, i *discordgo.InteractionCreate, msg str
 }
 
 // DeferResponse confirma imediatamente a interação para evitar expiração do token
-func DeferResponse(s *discordgo.Session, i *discordgo.InteractionCreate, ephemeral bool) error {
-	data := &discordgo.InteractionResponseData{}
-	if ephemeral {
-		data.Flags = discordgo.MessageFlagsEphemeral
-	}
-
-	err := s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
-		Type: discordgo.InteractionResponseDeferredChannelMessageWithSource,
-		Data: data,
-	})
+func DeferResponse(e Interaction, ephemeral bool) error {
+	err := e.DeferCreateMessage(ephemeral)
 	if err != nil {
 		log.Error().Err(err).Msg("Erro ao deferir resposta.")
 	}
@@ -38,8 +39,8 @@ func DeferResponse(s *discordgo.Session, i *discordgo.InteractionCreate, ephemer
 }
 
 // EditDeferredResponse atualiza a resposta já deferida da interação
-func EditDeferredResponse(s *discordgo.Session, i *discordgo.InteractionCreate, msg string) {
-	_, err := s.InteractionResponseEdit(i.Interaction, &discordgo.WebhookEdit{Content: &msg})
+func EditDeferredResponse(e Interaction, msg string) {
+	_, err := e.Client().Rest.UpdateInteractionResponse(e.ApplicationID(), e.Token(), discord.MessageUpdate{Content: &msg})
 	if err != nil {
 		log.Error().Err(err).Msg("Erro ao editar resposta deferida.")
 	}

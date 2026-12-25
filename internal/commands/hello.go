@@ -4,7 +4,8 @@ import (
 	"NEEI-DiscordBot/internal/config"
 	"time"
 
-	"github.com/bwmarrin/discordgo"
+	"github.com/disgoorg/disgo/discord"
+	"github.com/disgoorg/disgo/events"
 )
 
 // Automaticamente registamos o comando e especificamos os dados e restrições
@@ -12,10 +13,10 @@ func init() {
 	AddCommand(func(cfg *config.Config) BotCommand {
 		return BotCommand{
 
-			Definition: &discordgo.ApplicationCommand{
+			Definition: discord.SlashCommandCreate{
 				Name:        "hello",
 				Description: "Retorna 'Hello World!'",
-				Options:     []*discordgo.ApplicationCommandOption{},
+				Options:     []discord.ApplicationCommandOption{},
 			},
 			Handler:       helloHandler,
 			RequiredRoles: []string{cfg.RoleDev, cfg.RoleDirecao},
@@ -26,6 +27,6 @@ func init() {
 }
 
 // helloHandler contém a lógica do comando
-func helloHandler(s *discordgo.Session, i *discordgo.InteractionCreate) {
-	EditDeferredResponse(s, i, "Hello World!")
+func helloHandler(e *events.ApplicationCommandInteractionCreate) {
+	EditDeferredResponse(e, "Hello World!")
 }

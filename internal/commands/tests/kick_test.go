@@ -3,9 +3,11 @@ package tests
 import (
 	"NEEI-DiscordBot/internal/commands"
 	"NEEI-DiscordBot/internal/config"
+	"NEEI-DiscordBot/internal/discordtest"
+	"net/http"
 	"testing"
 
-	"github.com/bwmarrin/discordgo"
+	"github.com/disgoorg/disgo/discord"
 )
 
 func TestCommandKick(t *testing.T) {
@@ -48,14 +50,12 @@ func TestCommandKick(t *testing.T) {
 	}
 
 	// Verifica a opção
-	opt1 := commandFound.Definition.Options[0]
+	opt1, ok := commandFound.Definition.Options[0].(discord.ApplicationCommandOptionUser)
+	if !ok {
+		t.Fatalf("Tipo de opção incorreto. Esperado: User, Encontrado %T", commandFound.Definition.Options[0])
+	}
 	if opt1.Name != "membro" {
 		t.Fatalf("Nome da opção incorreto. Esperado: 'membro', Encontrado: '%s'", opt1.Name)
-	}
-
-	// Verifica o tipo de opções
-	if opt1.Type != discordgo.ApplicationCommandOptionUser {
-		t.Fatalf("Tipo de opção incorreto. Esperado: User, Encontrado %d", opt1.Type)
 	}
 
 	// Verifica a obrigatoriedade
@@ -81,5 +81,39 @@ func TestCommandKick(t *testing.T) {
 		if role != expectedRole[i] {
 			t.Fatalf("Role incorreta. Esperado: %s, Encontrado: %s", expectedRole[i], role)
 		}
+	}
+}
+
+// TestKickHandler verifica a expulsão e a recusa de o moderador se expulsar a si próprio
+func TestKickHandler(t *testing.T) {
+	tests := []struct {
+		name     string
+		membro   string
+		status   int // resposta do Discord à expulsão
+		wantKick bool
+		wantMsg  string
+	}{
+		{"sucesso", testTargetID, http.StatusNoContent, true, "Membro expulso com sucesso."},
+		{"recusado pelo Discord", testTargetID, http.StatusForbidden, true, "ERRO: Falha ao expulsar membro."},
+		{"próprio", testModID, http.StatusNoContent, false, "Não te podes expulsar a ti próprio."},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := discordtest.New(t)
+			s.Respond(http.MethodDelete, memberPath, tt.status, "{}")
+
+			runCommand(t, s, &config.Config{}, "kick", userOption("membro", tt.membro))
+
+			want := []string{"PATCH " + replyPath}
+			if tt.wantKick {
+				want = []string{"DELETE " + memberPath, "PATCH " + replyPath}
+			}
+			checkRequests(t, s, want...)
+
+			if content := reply(t, s).Content; content != tt.wantMsg {
+				t.Errorf("Resposta incorreta. Esperado: %q, Encontrado: %q", tt.wantMsg, content)
+			}
+		})
 	}
 }

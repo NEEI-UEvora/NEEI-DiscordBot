@@ -1,0 +1,142 @@
+package tests
+
+import (
+	"NEEI-DiscordBot/internal/commands"
+	"NEEI-DiscordBot/internal/config"
+	"NEEI-DiscordBot/internal/discordtest"
+	"encoding/json"
+	"net/http"
+	"slices"
+	"testing"
+
+	"github.com/disgoorg/disgo/discord"
+)
+
+// IDs usados nos eventos de teste
+const (
+	testAppID     = "100000000000000000"
+	testGuildID   = "200000000000000000"
+	testChannelID = "300000000000000000"
+	testLinksID   = "310000000000000000"
+	testDestID    = "320000000000000000"
+	testModID     = "400000000000000000"
+	testTargetID  = "500000000000000000"
+)
+
+// Paths da API usados pelos comandos
+const (
+	replyPath  = "/webhooks/" + testAppID + "/token/messages/@original"
+	memberPath = "/guilds/" + testGuildID + "/members/" + testTargetID
+	banPath    = "/guilds/" + testGuildID + "/bans/" + testTargetID
+)
+
+// option é uma opção preenchida num comando
+type option struct {
+	Name  string                               `json:"name"`
+	Type  discord.ApplicationCommandOptionType `json:"type"`
+	Value string                               `json:"value"`
+}
+
+func userOption(name, id string) option {
+	return option{name, discord.ApplicationCommandOptionTypeUser, id}
+}
+
+func stringOption(name, value string) option {
+	return option{name, discord.ApplicationCommandOptionTypeString, value}
+}
+
+func channelOption(name, id string) option {
+	return option{name, discord.ApplicationCommandOptionTypeChannel, id}
+}
+
+// runCommand executa o handler de um comando, invocado pelo moderador de teste
+func runCommand(t *testing.T, s *discordtest.Server, cfg *config.Config, name string, options ...option) {
+	t.Helper()
+
+	type object = map[string]any
+	payload, err := json.Marshal(object{
+		"id": "600000000000000000", "application_id": testAppID, "type": 2, "token": "token", "version": 1,
+		"guild_id":   testGuildID,
+		"channel_id": testChannelID,
+		"channel":    object{"id": testChannelID, "type": 0},
+		"member":     object{"user": object{"id": testModID, "username": "moderador"}},
+		"data": object{
+			"id": "700000000000000000", "name": name, "type": 1, "options": options,
+			"resolved": object{"users": object{
+				testModID:    object{"id": testModID, "username": "moderador"},
+				testTargetID: object{"id": testTargetID, "username": "alvo"},
+			}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, cmdConfig := range commands.ComandosLista {
+		if cmd := cmdConfig(cfg); cmd.Definition.Name == name {
+			cmd.Handler(s.SlashCommand(t, string(payload)))
+			return
+		}
+	}
+	t.Fatalf("O comando '%s' não foi encontrado.", name)
+}
+
+// checkRequests verifica se o bot fez exatamente estes pedidos ("MÉTODO path"), por ordem
+func checkRequests(t *testing.T, s *discordtest.Server, want ...string) {
+	t.Helper()
+	var got []string
+	for _, r := range s.Requests() {
+		got = append(got, r.Method+" "+r.Path)
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("Pedidos incorretos. Esperado: %q, Encontrado: %q", want, got)
+	}
+}
+
+// message contém os campos verificados das mensagens que o bot envia
+type message struct {
+	Content    string          `json:"content"`
+	Embeds     []discord.Embed `json:"embeds"`
+	Components []struct {
+		Components []struct {
+			Type     discord.ComponentType `json:"type"`
+			Label    string                `json:"label"`
+			CustomID string                `json:"custom_id"`
+			Disabled bool                  `json:"disabled"`
+		} `json:"components"`
+	} `json:"components"`
+}
+
+// sentMessage lê a mensagem enviada num pedido, que tem de existir
+func sentMessage(t *testing.T, s *discordtest.Server, method, path string) message {
+	t.Helper()
+	r, ok := s.Find(method, path)
+	if !ok {
+		t.Fatalf("O pedido %s %s não foi feito.", method, path)
+	}
+	var m message
+	if err := json.Unmarshal([]byte(r.Body), &m); err != nil {
+		t.Fatalf("Mensagem inválida: %v (%s)", err, r.Body)
+	}
+	return m
+}
+
+// reply lê a resposta dada a quem usou o comando
+func reply(t *testing.T, s *discordtest.Server) message {
+	t.Helper()
+	return sentMessage(t, s, http.MethodPatch, replyPath)
+}
+
+// respondLinks define as mensagens existentes no canal de links, da mais recente para a mais antiga
+func respondLinks(t *testing.T, s *discordtest.Server, contents ...string) {
+	t.Helper()
+	messages := []map[string]any{}
+	for _, content := range contents {
+		messages = append(messages, map[string]any{"id": "800000000000000000", "channel_id": testLinksID, "content": content})
+	}
+	body, err := json.Marshal(messages)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Respond(http.MethodGet, "/channels/"+testLinksID+"/messages", http.StatusOK, string(body))
+}

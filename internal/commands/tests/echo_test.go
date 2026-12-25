@@ -3,10 +3,12 @@ package tests
 import (
 	"NEEI-DiscordBot/internal/commands"
 	"NEEI-DiscordBot/internal/config"
+	"NEEI-DiscordBot/internal/discordtest"
+	"net/http"
 	"testing"
 	"time"
 
-	"github.com/bwmarrin/discordgo"
+	"github.com/disgoorg/disgo/discord"
 )
 
 func TestEchoCommand(t *testing.T) {
@@ -50,14 +52,12 @@ func TestEchoCommand(t *testing.T) {
 	}
 
 	// Verifica as opções
-	opt := commandFound.Definition.Options[0]
+	opt, ok := commandFound.Definition.Options[0].(discord.ApplicationCommandOptionString)
+	if !ok {
+		t.Fatalf("Tipo de opção incorreto. Esperado: String, Encontrado %T", commandFound.Definition.Options[0])
+	}
 	if opt.Name != "texto" {
 		t.Fatalf("Nome da opção incorreto. Esperado: 'texto', Encontrado: '%s'", opt.Name)
-	}
-
-	// Verifica o tipo de opções
-	if opt.Type != discordgo.ApplicationCommandOptionString {
-		t.Fatalf("Tipo de opção incorreto. Esperado: String, Encontrado %d", opt.Type)
 	}
 
 	// Verifica a obrigatoriedade
@@ -88,5 +88,36 @@ func TestEchoCommand(t *testing.T) {
 		if role != expectedRole[i] {
 			t.Fatalf("Role incorreta. Esperado: %s, Encontrado: %s", expectedRole[i], role)
 		}
+	}
+}
+
+// TestEchoHandler verifica se o texto é enviado para o canal onde o comando foi usado
+func TestEchoHandler(t *testing.T) {
+	const channelPath = "/channels/" + testChannelID + "/messages"
+
+	tests := []struct {
+		name    string
+		status  int // resposta do Discord à mensagem
+		wantMsg string
+	}{
+		{"sucesso", http.StatusOK, "Mensagem enviada com sucesso."},
+		{"recusado pelo Discord", http.StatusForbidden, "ERRO: Falha ao enviar mensagem."},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := discordtest.New(t)
+			s.Respond(http.MethodPost, channelPath, tt.status, "{}")
+
+			runCommand(t, s, &config.Config{}, "echo", stringOption("texto", "Olá a todos!"))
+			checkRequests(t, s, "POST "+channelPath, "PATCH "+replyPath)
+
+			if content := sentMessage(t, s, http.MethodPost, channelPath).Content; content != "Olá a todos!" {
+				t.Errorf("Mensagem incorreta. Esperado: %q, Encontrado: %q", "Olá a todos!", content)
+			}
+			if content := reply(t, s).Content; content != tt.wantMsg {
+				t.Errorf("Resposta incorreta. Esperado: %q, Encontrado: %q", tt.wantMsg, content)
+			}
+		})
 	}
 }

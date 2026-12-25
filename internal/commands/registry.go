@@ -4,14 +4,15 @@ import (
 	"NEEI-DiscordBot/internal/config"
 	"time"
 
-	"github.com/bwmarrin/discordgo"
+	"github.com/disgoorg/disgo/discord"
+	"github.com/disgoorg/disgo/events"
 	"github.com/rs/zerolog/log"
 )
 
 // BotCommand é a estrutura para os comandos dos bots
 type BotCommand struct {
-	Definition    *discordgo.ApplicationCommand // Extrai tudo do comando
-	Handler       func(s *discordgo.Session, i *discordgo.InteractionCreate)
+	Definition    discord.SlashCommandCreate // Extrai tudo do comando
+	Handler       func(e *events.ApplicationCommandInteractionCreate)
 	RequiredRoles []string
 	Cooldown      time.Duration
 	Ephemeral     bool
@@ -25,7 +26,7 @@ var (
 	CommandMap = make(map[string]BotCommand)
 
 	// ComandosApresentar é uma lista para mostrar os comandos disponíveis no discord
-	ComandosApresentar []*discordgo.ApplicationCommand
+	ComandosApresentar []discord.SlashCommandCreate
 
 	// ComandosLista é uma lista que contém todos os comandos para registar após o load da config
 	ComandosLista []CommandConfig
@@ -55,9 +56,9 @@ func RegisterCommand(cmd BotCommand) {
 	// Criamos um logger para o comando
 	logger := log.With().Str("component", "registerCommand").Logger()
 
-	// Verificamos se os dados são nulos
-	if cmd.Definition == nil {
-		logger.Error().Msg("Comando com dados nulos tentou ser registado.")
+	// Verificamos se o comando tem dados
+	if cmd.Definition.Name == "" {
+		logger.Error().Msg("Comando sem dados tentou ser registado.")
 		return
 	}
 

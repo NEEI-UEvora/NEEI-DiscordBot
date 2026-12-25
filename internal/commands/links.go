@@ -5,14 +5,18 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/bwmarrin/discordgo"
+	"github.com/disgoorg/disgo/bot"
+	"github.com/disgoorg/disgo/discord"
+	"github.com/disgoorg/disgo/events"
+	"github.com/disgoorg/omit"
+	"github.com/disgoorg/snowflake/v2"
 	"github.com/rs/zerolog/log"
 )
 
 func init() {
 	AddCommand(func(cfg *config.Config) BotCommand {
 		return BotCommand{
-			Definition: &discordgo.ApplicationCommand{
+			Definition: discord.SlashCommandCreate{
 				Name:        "links",
 				Description: "Mostra as secções de links úteis do NEEI-UÉ",
 			},
@@ -25,23 +29,23 @@ func init() {
 }
 
 // makeLinksHandler retorna o handler para o comando links
-func makeLinksHandler(cfg *config.Config) func(*discordgo.Session, *discordgo.InteractionCreate) {
-	return func(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func makeLinksHandler(cfg *config.Config) func(*events.ApplicationCommandInteractionCreate) {
+	return func(e *events.ApplicationCommandInteractionCreate) {
 
-		logger := log.With().Str("command", "links").Str("user", i.Member.User.Username).Logger()
+		logger := log.With().Str("command", "links").Str("user", e.User().Username).Logger()
 
 		// Verifica se o canal de links está configurado
 		if cfg.LinksChannelID == "" {
 			logger.Warn().Msg("LINKS_CHANNEL_ID não configurado.")
-			EditDeferredResponse(s, i, "❌ Canal de links não configurado.")
+			EditDeferredResponse(e, "❌ Canal de links não configurado.")
 			return
 		}
 
 		// Lê as mensagens do canal de links para extrair as secções e os links
-		messages, err := s.ChannelMessages(cfg.LinksChannelID, 20, "", "", "")
+		messages, err := ReadLinksChannel(e.Client(), cfg)
 		if err != nil {
 			logger.Error().Err(err).Msg("Erro ao ler o canal de links.")
-			EditDeferredResponse(s, i, "❌ Erro ao ler o canal de links: "+err.Error())
+			EditDeferredResponse(e, "❌ Erro ao ler o canal de links: "+err.Error())
 			return
 		}
 
@@ -49,7 +53,7 @@ func makeLinksHandler(cfg *config.Config) func(*discordgo.Session, *discordgo.In
 		sections := ParseLinksFromMessages(messages)
 		if len(sections) == 0 {
 			logger.Warn().Msg("Nenhuma secção encontrada no canal de links.")
-			EditDeferredResponse(s, i, "❌ Nenhuma secção encontrada. Verifica o canal de links.")
+			EditDeferredResponse(e, "❌ Nenhuma secção encontrada. Verifica o canal de links.")
 			return
 		}
 
@@ -61,8 +65,8 @@ func makeLinksHandler(cfg *config.Config) func(*discordgo.Session, *discordgo.In
 		components := BuildLinksComponents(orderedKeys, 0)
 
 		// Edita a resposta da interação para mostrar o embed e os botões
-		_, err = s.InteractionResponseEdit(i.Interaction, &discordgo.WebhookEdit{
-			Embeds:     &[]*discordgo.MessageEmbed{embed},
+		_, err = e.Client().Rest.UpdateInteractionResponse(e.ApplicationID(), e.Token(), discord.MessageUpdate{
+			Embeds:     &[]discord.Embed{embed},
 			Components: &components,
 		})
 		if err != nil {
@@ -72,6 +76,15 @@ func makeLinksHandler(cfg *config.Config) func(*discordgo.Session, *discordgo.In
 
 		logger.Info().Msg("Comando links executado com sucesso.")
 	}
+}
+
+// ReadLinksChannel lê as últimas 20 mensagens do canal de links
+func ReadLinksChannel(client *bot.Client, cfg *config.Config) ([]discord.Message, error) {
+	channelID, err := snowflake.Parse(cfg.LinksChannelID)
+	if err != nil {
+		return nil, fmt.Errorf("LINKS_CHANNEL_ID inválido: %w", err)
+	}
+	return client.Rest.GetMessages(channelID, 0, 0, 0, 20)
 }
 
 // GetOrderedSectionKeys devolve as chaves das secções na ordem definida no SectionMeta
@@ -88,7 +101,7 @@ func GetOrderedSectionKeys(sections map[string]LinkSection) []string {
 }
 
 // BuildLinksEmbed constrói o embed para a secção no índice dado
-func BuildLinksEmbed(sections map[string]LinkSection, keys []string, index int) *discordgo.MessageEmbed {
+func BuildLinksEmbed(sections map[string]LinkSection, keys []string, index int) discord.Embed {
 	section := sections[keys[index]]
 
 	// Formata os links da secção para o formato de embed do Discord
@@ -98,38 +111,38 @@ func BuildLinksEmbed(sections map[string]LinkSection, keys []string, index int) 
 	}
 
 	// Cria o embed com a secção e os links
-	return &discordgo.MessageEmbed{
+	return discord.Embed{
 		Title:       section.Title,
 		Description: section.Description,
 		Color:       section.Color,
-		Fields: []*discordgo.MessageEmbedField{
-			{Name: "Links", Value: linksValue, Inline: false},
+		Fields: []discord.EmbedField{
+			{Name: "Links", Value: linksValue, Inline: omit.Ptr(false)},
 		},
-		Footer: &discordgo.MessageEmbedFooter{
+		Footer: &discord.EmbedFooter{
 			Text: fmt.Sprintf("Secção %d de %d — Núcleo de Estudantes de Engenharia Informática da Universidade de Évora", index+1, len(keys)),
 		},
 	}
 }
 
 // BuildLinksComponents constrói os botões de navegação
-func BuildLinksComponents(keys []string, index int) []discordgo.MessageComponent {
+func BuildLinksComponents(keys []string, index int) []discord.LayoutComponent {
 	// Determina se os botões de navegação devem estar desativados (ex: não pode ir para a secção anterior se estiver na primeira ou para a seguinte se estiver na última)
 	prevDisabled := index == 0
 	nextDisabled := index == len(keys)-1
 
 	// Cria os botões de navegação com custom IDs que indicam a ação e o índice da secção
-	return []discordgo.MessageComponent{
-		discordgo.ActionsRow{
-			Components: []discordgo.MessageComponent{
-				discordgo.Button{
+	return []discord.LayoutComponent{
+		discord.ActionRowComponent{
+			Components: []discord.ActionRowSubComponent{
+				discord.ButtonComponent{
 					Label:    "⬅️ Anterior",
-					Style:    discordgo.PrimaryButton,
+					Style:    discord.ButtonStylePrimary,
 					CustomID: fmt.Sprintf("links_prev_%d", index),
 					Disabled: prevDisabled,
 				},
-				discordgo.Button{
+				discord.ButtonComponent{
 					Label:    "➡️ Seguinte",
-					Style:    discordgo.PrimaryButton,
+					Style:    discord.ButtonStylePrimary,
 					CustomID: fmt.Sprintf("links_next_%d", index),
 					Disabled: nextDisabled,
 				},

@@ -3,8 +3,13 @@ package tests
 import (
 	"NEEI-DiscordBot/internal/commands"
 	"NEEI-DiscordBot/internal/config"
+	"NEEI-DiscordBot/internal/discordtest"
+	"net/http"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/disgoorg/disgo/discord"
 )
 
 func TestTicketHeaderCommand(t *testing.T) {
@@ -68,4 +73,44 @@ func TestTicketHeaderCommand(t *testing.T) {
 		}
 	}
 
+}
+
+// TestTicketHeaderHandler verifica o embed e o botão enviados para o canal
+func TestTicketHeaderHandler(t *testing.T) {
+	const channelPath = "/channels/" + testChannelID + "/messages"
+
+	tests := []struct {
+		name    string
+		status  int // resposta do Discord à mensagem
+		wantMsg string
+	}{
+		{"sucesso", http.StatusOK, "Header criado com sucesso!"},
+		{"recusado pelo Discord", http.StatusForbidden, "❌ Erro ao criar o header."},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := discordtest.New(t)
+			s.Respond(http.MethodPost, channelPath, tt.status, "{}")
+
+			runCommand(t, s, &config.Config{}, "ticketheader")
+			checkRequests(t, s, "POST "+channelPath, "PATCH "+replyPath)
+
+			m := sentMessage(t, s, http.MethodPost, channelPath)
+			if len(m.Embeds) != 1 || !strings.Contains(m.Embeds[0].Description, "Clica no botão abaixo") {
+				t.Errorf("Embed incorreto: %+v", m.Embeds)
+			}
+			if len(m.Components) != 1 || len(m.Components[0].Components) != 1 {
+				t.Fatalf("Esperava uma linha com um botão, mas encontrou: %+v", m.Components)
+			}
+			button := m.Components[0].Components[0]
+			if button.Type != discord.ComponentTypeButton || button.Label != "Criar Ticket" || button.CustomID != "ticketCreateButton" {
+				t.Errorf("Botão incorreto: %+v", button)
+			}
+
+			if content := reply(t, s).Content; content != tt.wantMsg {
+				t.Errorf("Resposta incorreta. Esperado: %q, Encontrado: %q", tt.wantMsg, content)
+			}
+		})
+	}
 }

@@ -36,7 +36,7 @@ func main() {
 	commands.InitCommands(cfg)
 
 	// Iniciamos o bot
-	discordSession, err := bot.Start(ctx, cfg.Token, cfg)
+	discordClient, err := bot.Start(ctx, cfg.Token, cfg)
 	if err != nil {
 		log.Fatal().Err(err).Msg("Falha ao iniciar bot.")
 	}
@@ -55,9 +55,7 @@ func main() {
 	done := make(chan struct{})
 	go func() {
 		// Fechar de forma correta os websockets do bot
-		if err := discordSession.Close(); err != nil {
-			log.Error().Err(err).Msg("Erro ao fechar a sessão do bot.")
-		}
+		discordClient.Close(shutdownCtx)
 		close(done)
 	}()
 

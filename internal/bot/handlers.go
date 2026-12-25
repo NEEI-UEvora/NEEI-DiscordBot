@@ -10,7 +10,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/bwmarrin/discordgo"
+	"github.com/disgoorg/disgo/discord"
+	"github.com/disgoorg/disgo/events"
+	"github.com/disgoorg/omit"
+	"github.com/disgoorg/snowflake/v2"
 	"github.com/rs/zerolog/log"
 )
 
@@ -25,49 +28,37 @@ var (
 	cooldownMutex sync.Mutex
 )
 
-func interactionHandler(cfg *config.Config) func(s *discordgo.Session, i *discordgo.InteractionCreate) {
-	return func(s *discordgo.Session, i *discordgo.InteractionCreate) {
-
-		switch i.Type {
-		case discordgo.InteractionApplicationCommand:
-			handleSlashCommands(s, i)
-		case discordgo.InteractionMessageComponent:
-			handleButtonInteraction(s, i, cfg)
-		case discordgo.InteractionModalSubmit:
-			handleModalSubmit(s, i, cfg)
-		default:
-			log.Warn().Str("interaction_type", string(i.Type)).Msg("Interação recebida de tipo desconhecido. Ignorada.")
-		}
+func slashCommandHandler(e *events.ApplicationCommandInteractionCreate) {
+	// Puxamos as infos do comando, ignorando os dos menus de contexto
+	cmdData, ok := e.Data.(discord.SlashCommandInteractionData)
+	if !ok {
+		log.Warn().Str("command", e.Data.CommandName()).Msg("Interação recebida de tipo desconhecido. Ignorada.")
+		return
 	}
-}
 
-func handleSlashCommands(s *discordgo.Session, i *discordgo.InteractionCreate) {
-	// Puxamos as infos do comando
-	cmdData := i.ApplicationCommandData()
-
-	// Proteção contra DMs onde i.Member é nulo
-	if i.Member == nil || i.Member.User == nil {
-		log.Warn().Str("command", cmdData.Name).Msg("Interação recebida sem Member (possível DM). Ignorada.")
+	// Proteção contra DMs onde o Member é nulo
+	if e.Member() == nil {
+		log.Warn().Str("command", cmdData.CommandName()).Msg("Interação recebida sem Member (possível DM). Ignorada.")
 		return
 	}
 
 	// Setup do logger e print do comando recebido
 	logger := log.With().
 		Str("component", "interactionHandler").
-		Str("command", cmdData.Name).
-		Str("user", i.Member.User.Username).
-		Str("id", i.Member.User.ID).
-		Str("guild", i.GuildID).
+		Str("command", cmdData.CommandName()).
+		Str("user", e.User().Username).
+		Str("id", e.User().ID.String()).
+		Str("guild", e.GuildID().String()).
 		Logger()
 
 	logger.Debug().Msg("Comando recebido!")
 
 	// Verificamos se o comando existe
-	if cmd, ok := commands.CommandMap[cmdData.Name]; ok {
+	if cmd, ok := commands.CommandMap[cmdData.CommandName()]; ok {
 
 		if cmd.Cooldown > 0 {
 			// Criamos uma key
-			key := fmt.Sprintf("%s:%s", i.Member.User.ID, cmdData.Name)
+			key := fmt.Sprintf("%s:%s", e.User().ID, cmdData.CommandName())
 
 			cooldownMutex.Lock() // Damos lock para evitar conflitos
 			lastExecution, found := userCooldowns[key]
@@ -83,7 +74,7 @@ func handleSlashCommands(s *discordgo.Session, i *discordgo.InteractionCreate) {
 						Msg("Comando em cooldown.")
 
 					// Respondemos com um ephemeral para avisar o user
-					commands.SendEphemeral(s, i, fmt.Sprintf("Comando em cooldown. Tente novamente em %.1f segundos.", remaining.Seconds()))
+					commands.SendEphemeral(e, fmt.Sprintf("Comando em cooldown. Tente novamente em %.1f segundos.", remaining.Seconds()))
 					return
 				}
 			}
@@ -99,9 +90,9 @@ func handleSlashCommands(s *discordgo.Session, i *discordgo.InteractionCreate) {
 			// Se no futuro houver atraso na verificação podemos usar um map
 			// Double loop para verificar todas as roles
 		RoleCheckLoop:
-			for _, userRole := range i.Member.Roles {
+			for _, userRole := range e.Member().RoleIDs {
 				for _, requiredRole := range cmd.RequiredRoles {
-					if userRole == requiredRole {
+					if userRole.String() == requiredRole {
 						authorized = true
 						break RoleCheckLoop
 					}
@@ -110,11 +101,11 @@ func handleSlashCommands(s *discordgo.Session, i *discordgo.InteractionCreate) {
 
 			if !authorized {
 				logger.Warn().
-					Strs("user_roles", i.Member.Roles).
+					Any("user_roles", e.Member().RoleIDs).
 					Strs("required_roles", cmd.RequiredRoles).
 					Msg("Tentativa de comando não autorizado.")
 
-				commands.SendEphemeral(s, i, "Acesso restrito aos cargos autorizados.")
+				commands.SendEphemeral(e, "Acesso restrito aos cargos autorizados.")
 				return
 			}
 			logger.Debug().Msg("Comando autorizado.")
@@ -123,101 +114,112 @@ func handleSlashCommands(s *discordgo.Session, i *discordgo.InteractionCreate) {
 		// Verificamos se o handler existe
 		if cmd.Handler == nil {
 			logger.Error().Msg("Comando existe no mapa mas Handler é nulo.")
-			commands.SendEphemeral(s, i, "Erro interno do bot.")
+			commands.SendEphemeral(e, "Erro interno do bot.")
 			return
 		}
 
 		logger.Info().Msg("Comando handler a ser executado.")
 
 		// ACK imediato para o token não expirar enquanto o comando é processado
-		if err := commands.DeferResponse(s, i, cmd.Ephemeral); err != nil {
+		if err := commands.DeferResponse(e, cmd.Ephemeral); err != nil {
 			logger.Error().Err(err).Msg("Falha ao defer a resposta da interação.")
 			return
 		}
 
 		// Damos enqueue no comando
-		queue.Enqueue(s, i, cmd.Handler)
+		queue.Enqueue(e, cmd.Handler)
 	} else {
 		// Caso do comando não existir
 		logger.Warn().Msg("Interação recebida para comando desconhecido.")
-		commands.SendEphemeral(s, i, "Comando desconhecido.")
+		commands.SendEphemeral(e, "Comando desconhecido.")
 
 	}
 }
 
-func handleButtonInteraction(s *discordgo.Session, i *discordgo.InteractionCreate, cfg *config.Config) {
-	data := i.MessageComponentData()
+func buttonHandler(cfg *config.Config) func(e *events.ComponentInteractionCreate) {
+	return func(e *events.ComponentInteractionCreate) {
+		handleButtonInteraction(e, cfg)
+	}
+}
 
-	switch data.CustomID {
+func handleButtonInteraction(e *events.ComponentInteractionCreate, cfg *config.Config) {
+	customID := e.Data.CustomID()
+
+	switch customID {
 	case "ticketCreateButton":
-		err := s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
-			Type: discordgo.InteractionResponseModal,
-			Data: &discordgo.InteractionResponseData{
-				CustomID: "ticketCreationModal",
-				Title:    "Criar Ticket",
-				Components: []discordgo.MessageComponent{
-					discordgo.ActionsRow{
-						Components: []discordgo.MessageComponent{
-							discordgo.TextInput{
-								CustomID:    "ticketReason",
-								Label:       "Descreva o seu problema:",
-								Style:       discordgo.TextInputParagraph,
-								Placeholder: "Ex. Não consigo falar no canal de voz, ou tenho uma sugestão para o servidor.",
-								Required:    true,
-								MinLength:   10,
-								MaxLength:   2000,
-							},
-						},
-					},
-				},
+		input := discord.TextInputComponent{
+			CustomID:    "ticketReason",
+			Style:       discord.TextInputStyleParagraph,
+			Placeholder: "Ex. Não consigo falar no canal de voz, ou tenho uma sugestão para o servidor.",
+			Required:    true,
+			MinLength:   omit.Ptr(10),
+			MaxLength:   2000,
+		}
+		err := e.Modal(discord.ModalCreate{
+			CustomID: "ticketCreationModal",
+			Title:    "Criar Ticket",
+			Components: []discord.LayoutComponent{
+				discord.NewLabel("Descreva o seu problema:", input),
 			},
 		})
 		if err != nil {
 			log.Error().Err(err).Msg("Erro ao abrir modal de criação de ticket.")
 		}
 	case "ticketCloseButton":
-		_, err := s.ChannelDelete(i.ChannelID)
+		err := e.Client().Rest.DeleteChannel(e.Channel().ID())
 		if err != nil {
 			log.Error().Err(err).Msg("Erro ao fechar ticket.")
-			commands.SendEphemeral(s, i, "Erro interno do bot.")
+			commands.SendEphemeral(e, "Erro interno do bot.")
 			return
 		}
 
-		log.Info().Str("channel_id", i.ChannelID).Msg("Ticket fechado.")
+		log.Info().Str("channel_id", e.Channel().ID().String()).Msg("Ticket fechado.")
 	default:
 		// Verifica se é um botão de navegação do comando links
-		if strings.HasPrefix(data.CustomID, "links_prev_") || strings.HasPrefix(data.CustomID, "links_next_") {
-			handleLinksNavigation(s, i, cfg)
+		if strings.HasPrefix(customID, "links_prev_") || strings.HasPrefix(customID, "links_next_") {
+			handleLinksNavigation(e, cfg)
 			return
 		}
-		log.Warn().Str("custom_id", data.CustomID).Msg("Interação de botão recebida com CustomID desconhecido. Ignorada.")
-		commands.SendEphemeral(s, i, "Ação desconhecida.")
+		log.Warn().Str("custom_id", customID).Msg("Interação de botão recebida com CustomID desconhecido. Ignorada.")
+		commands.SendEphemeral(e, "Ação desconhecida.")
 	}
 }
 
-func handleModalSubmit(s *discordgo.Session, i *discordgo.InteractionCreate, cfg *config.Config) {
-	data := i.ModalSubmitData()
+func modalHandler(cfg *config.Config) func(e *events.ModalSubmitInteractionCreate) {
+	return func(e *events.ModalSubmitInteractionCreate) {
+		handleModalSubmit(e, cfg)
+	}
+}
+
+func handleModalSubmit(e *events.ModalSubmitInteractionCreate, cfg *config.Config) {
+	data := e.Data
 
 	switch data.CustomID {
 	case "ticketCreationModal":
-		if err := commands.DeferResponse(s, i, true); err != nil {
+		if err := commands.DeferResponse(e, true); err != nil {
 			return
 		}
 
-		description := data.Components[0].(*discordgo.ActionsRow).Components[0].(*discordgo.TextInput).Value
+		description := data.Text("ticketReason")
 
-		channel, err := s.Channel(i.ChannelID)
+		channel, err := e.Client().Rest.GetChannel(e.Channel().ID())
 		if err != nil {
 			log.Error().Err(err).Msg("Erro ao obter canal para ticket.")
-			commands.EditDeferredResponse(s, i, "Erro interno do bot.")
+			commands.EditDeferredResponse(e, "Erro interno do bot.")
 			return
 		}
 
-		createTicket(s, i, description, channel.ParentID, cfg)
+		// O ticket fica na categoria do canal onde está o botão
+		var categoryID *snowflake.ID
+		if guildChannel, ok := channel.(discord.GuildChannel); ok {
+			categoryID = guildChannel.ParentID()
+		}
+
+		createTicket(e, description, categoryID, cfg)
 
 	default:
 		log.Warn().Str("custom_id", data.CustomID).Msg("Interação de modal recebida com CustomID desconhecido. Ignorada.")
-		commands.SendEphemeral(s, i, "Ação desconhecida.")
+		commands.SendEphemeral(e, "Ação desconhecida.")
 	}
 }
 
@@ -245,32 +247,32 @@ func startCooldownCleaner(ctx context.Context) {
 	}()
 }
 
-func handleLinksNavigation(s *discordgo.Session, i *discordgo.InteractionCreate, cfg *config.Config) {
-	logger := log.With().Str("component", "linksNavigation").Str("user", i.Member.User.Username).Logger()
+func handleLinksNavigation(e *events.ComponentInteractionCreate, cfg *config.Config) {
+	logger := log.With().Str("component", "linksNavigation").Str("user", e.User().Username).Logger()
 
-	data := i.MessageComponentData()
+	customID := e.Data.CustomID()
 
 	// Extrai o índice atual do CustomID (ex: "links_next_0" -> 0)
 	var currentIndex int
 	var err error
-	if strings.HasPrefix(data.CustomID, "links_next_") {
-		_, err = fmt.Sscanf(data.CustomID, "links_next_%d", &currentIndex)
+	if strings.HasPrefix(customID, "links_next_") {
+		_, err = fmt.Sscanf(customID, "links_next_%d", &currentIndex)
 		currentIndex++
 	} else {
-		_, err = fmt.Sscanf(data.CustomID, "links_prev_%d", &currentIndex)
+		_, err = fmt.Sscanf(customID, "links_prev_%d", &currentIndex)
 		currentIndex--
 	}
 	if err != nil {
-		logger.Error().Err(err).Str("customID", data.CustomID).Msg("CustomID de navegação inválido.")
-		commands.SendEphemeral(s, i, "❌ Erro ao navegar nos links.")
+		logger.Error().Err(err).Str("customID", customID).Msg("CustomID de navegação inválido.")
+		commands.SendEphemeral(e, "❌ Erro ao navegar nos links.")
 		return
 	}
 
 	// Lê as mensagens do canal de links
-	messages, err := s.ChannelMessages(cfg.LinksChannelID, 20, "", "", "")
+	messages, err := commands.ReadLinksChannel(e.Client(), cfg)
 	if err != nil {
 		logger.Error().Err(err).Msg("Erro ao ler o canal de links na navegação.")
-		commands.SendEphemeral(s, i, "❌ Erro ao ler o canal de links.")
+		commands.SendEphemeral(e, "❌ Erro ao ler o canal de links.")
 		return
 	}
 
@@ -289,12 +291,9 @@ func handleLinksNavigation(s *discordgo.Session, i *discordgo.InteractionCreate,
 	components := commands.BuildLinksComponents(orderedKeys, currentIndex)
 
 	// Atualiza a mensagem existente
-	err = s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
-		Type: discordgo.InteractionResponseUpdateMessage,
-		Data: &discordgo.InteractionResponseData{
-			Embeds:     []*discordgo.MessageEmbed{embed},
-			Components: components,
-		},
+	err = e.UpdateMessage(discord.MessageUpdate{
+		Embeds:     &[]discord.Embed{embed},
+		Components: &components,
 	})
 	if err != nil {
 		logger.Error().Err(err).Msg("Erro ao atualizar embed de links.")

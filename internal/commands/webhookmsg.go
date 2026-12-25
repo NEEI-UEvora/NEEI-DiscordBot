@@ -4,31 +4,31 @@ import (
 	"NEEI-DiscordBot/internal/config"
 	"time"
 
-	"github.com/bwmarrin/discordgo"
+	"github.com/disgoorg/disgo/discord"
+	"github.com/disgoorg/disgo/events"
+	"github.com/disgoorg/omit"
 	"github.com/rs/zerolog/log"
 )
 
 func init() {
 	AddCommand(func(cfg *config.Config) BotCommand {
 		return BotCommand{
-			Definition: &discordgo.ApplicationCommand{
+			Definition: discord.SlashCommandCreate{
 				Name:        "webhookmsg",
 				Description: "Envia uma secção de links úteis para um canal específico",
-				Options: []*discordgo.ApplicationCommandOption{
-					{
-						Type:        discordgo.ApplicationCommandOptionString,
+				Options: []discord.ApplicationCommandOption{
+					discord.ApplicationCommandOptionString{
 						Name:        "secao",
 						Description: "Secção de links a enviar",
 						Required:    true,
-						Choices: []*discordgo.ApplicationCommandOptionChoice{
+						Choices: []discord.ApplicationCommandOptionChoiceString{
 							{Name: "Links Úteis", Value: "links-uteis"},
 							{Name: "Drives de Resumos", Value: "drives-resumos"},
 							{Name: "Recursos Genéricos de Informática", Value: "genericos"},
 							{Name: "Redes Sociais do NEEI", Value: "redes-sociais"},
 						},
 					},
-					{
-						Type:        discordgo.ApplicationCommandOptionChannel,
+					discord.ApplicationCommandOptionChannel{
 						Name:        "canal",
 						Description: "Canal onde a mensagem do webhook será enviada",
 						Required:    true,
@@ -44,29 +44,29 @@ func init() {
 }
 
 // makeWebhookmsgHandler retorna a função handler para o comando webhookmsg
-func makeWebhookmsgHandler(cfg *config.Config) func(*discordgo.Session, *discordgo.InteractionCreate) {
-	return func(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func makeWebhookmsgHandler(cfg *config.Config) func(*events.ApplicationCommandInteractionCreate) {
+	return func(e *events.ApplicationCommandInteractionCreate) {
 
 		// Criamos um logger para o comando
-		logger := log.With().Str("command", "webhookmsg").Str("user", i.Member.User.Username).Logger()
+		logger := log.With().Str("command", "webhookmsg").Str("user", e.User().Username).Logger()
 
 		// Trata a logica de opções do comando, visiveis no discord, e guarda os valores em variáveis
-		options := i.ApplicationCommandData().Options
-		seccao := options[0].StringValue()
-		canalID := options[1].ChannelValue(s).ID
+		data := e.SlashCommandInteractionData()
+		seccao := data.String("secao")
+		canalID := data.Snowflake("canal")
 
 		if cfg.LinksChannelID == "" {
 			logger.Warn().Msg("LINKS_CHANNEL_ID não configurado.")
-			EditDeferredResponse(s, i, "❌ Canal de links não configurado. Adiciona `LINKS_CHANNEL_ID` ao `local.env`.")
+			EditDeferredResponse(e, "❌ Canal de links não configurado. Adiciona `LINKS_CHANNEL_ID` ao `local.env`.")
 			return
 		}
 
 		// Lê as mensagens do canal de links para extrair as secções e os links (max 20 mensagens)
-		messages, err := s.ChannelMessages(cfg.LinksChannelID, 20, "", "", "")
+		messages, err := ReadLinksChannel(e.Client(), cfg)
 		if err != nil {
 			// Corresponde com feedback de erro caso haja algum problema a ler as mensagens do canal e regista o erro no logger
 			logger.Error().Err(err).Msg("Erro ao ler o canal de links.")
-			EditDeferredResponse(s, i, "❌ Erro ao ler o canal de links: "+err.Error())
+			EditDeferredResponse(e, "❌ Erro ao ler o canal de links: "+err.Error())
 			return
 		}
 
@@ -76,7 +76,7 @@ func makeWebhookmsgHandler(cfg *config.Config) func(*discordgo.Session, *discord
 		// Corresponde com feedback de erro caso a secção selecionada não seja encontrada
 		if !ok {
 			logger.Warn().Str("seccao", seccao).Msg("Secção não encontrada no canal de links.")
-			EditDeferredResponse(s, i, "❌ Secção `"+seccao+"` não encontrada. Verifica se existe uma mensagem com `SECCAO: "+seccao+"`.")
+			EditDeferredResponse(e, "❌ Secção `"+seccao+"` não encontrada. Verifica se existe uma mensagem com `SECCAO: "+seccao+"`.")
 			return
 		}
 
@@ -86,28 +86,28 @@ func makeWebhookmsgHandler(cfg *config.Config) func(*discordgo.Session, *discord
 			linksValue += "[" + link.Name + "](" + link.URL + ")\n"
 		}
 
-		embed := &discordgo.MessageEmbed{
+		embed := discord.Embed{
 			Title:       section.Title,
 			Description: section.Description,
 			Color:       section.Color,
-			Fields: []*discordgo.MessageEmbedField{
-				{Name: "Links", Value: linksValue, Inline: false},
+			Fields: []discord.EmbedField{
+				{Name: "Links", Value: linksValue, Inline: omit.Ptr(false)},
 			},
-			Footer: &discordgo.MessageEmbedFooter{
+			Footer: &discord.EmbedFooter{
 				Text: "Núcleo de Estudantes de Engenharia Informática da Universidade de Évora",
 			},
 		}
 
 		// Envia o embed para o canal selecionado e corresponde com feedback de sucesso ou erro
-		_, err = s.ChannelMessageSendEmbed(canalID, embed)
+		_, err = e.Client().Rest.CreateMessage(canalID, discord.MessageCreate{Embeds: []discord.Embed{embed}})
 		if err != nil {
-			logger.Error().Err(err).Str("canal", canalID).Msg("Erro ao enviar embed.")
-			EditDeferredResponse(s, i, "❌ Erro ao enviar a mensagem: "+err.Error())
+			logger.Error().Err(err).Str("canal", canalID.String()).Msg("Erro ao enviar embed.")
+			EditDeferredResponse(e, "❌ Erro ao enviar a mensagem: "+err.Error())
 			return
 		}
 
 		// Feedback de sucesso
-		logger.Info().Str("seccao", seccao).Str("canal", canalID).Msg("Embed enviado com sucesso.")
-		EditDeferredResponse(s, i, "✅ Secção **"+section.Title+"** enviada com sucesso em <#"+canalID+">!")
+		logger.Info().Str("seccao", seccao).Str("canal", canalID.String()).Msg("Embed enviado com sucesso.")
+		EditDeferredResponse(e, "✅ Secção **"+section.Title+"** enviada com sucesso em <#"+canalID.String()+">!")
 	}
 }

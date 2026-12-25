@@ -3,8 +3,13 @@ package tests
 import (
 	"NEEI-DiscordBot/internal/commands"
 	"NEEI-DiscordBot/internal/config"
+	"NEEI-DiscordBot/internal/discordtest"
+	"net/http"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/disgoorg/disgo/discord"
 )
 
 func TestWebhookmsgCommand(t *testing.T) {
@@ -60,19 +65,27 @@ func TestWebhookmsgCommand(t *testing.T) {
 		t.Fatalf("Devia ter 2 opções, mas tem: %d", len(commandFound.Definition.Options))
 	}
 
-	// Verifica o nome da primeira opção
-	if commandFound.Definition.Options[0].Name != "secao" {
-		t.Fatalf("Primeira opção devia ser 'secao', mas é: %s", commandFound.Definition.Options[0].Name)
+	// Verifica a primeira opção
+	opt1, ok := commandFound.Definition.Options[0].(discord.ApplicationCommandOptionString)
+	if !ok {
+		t.Fatalf("Tipo de opção incorreto. Esperado: String, Encontrado %T", commandFound.Definition.Options[0])
+	}
+	if opt1.Name != "secao" {
+		t.Fatalf("Primeira opção devia ser 'secao', mas é: %s", opt1.Name)
 	}
 
-	// Verifica o nome da segunda opção
-	if commandFound.Definition.Options[1].Name != "canal" {
-		t.Fatalf("Segunda opção devia ser 'canal', mas é: %s", commandFound.Definition.Options[1].Name)
+	// Verifica a segunda opção
+	opt2, ok := commandFound.Definition.Options[1].(discord.ApplicationCommandOptionChannel)
+	if !ok {
+		t.Fatalf("Tipo de opção incorreto. Esperado: Channel, Encontrado %T", commandFound.Definition.Options[1])
+	}
+	if opt2.Name != "canal" {
+		t.Fatalf("Segunda opção devia ser 'canal', mas é: %s", opt2.Name)
 	}
 
 	// Verifica o número de choices da primeira opção
-	if len(commandFound.Definition.Options[0].Choices) != 4 {
-		t.Fatalf("Devia ter 4 choices, mas tem: %d", len(commandFound.Definition.Options[0].Choices))
+	if len(opt1.Choices) != 4 {
+		t.Fatalf("Devia ter 4 choices, mas tem: %d", len(opt1.Choices))
 	}
 
 	// Verifica o cooldown
@@ -98,5 +111,53 @@ func TestWebhookLinkSections(t *testing.T) {
 			t.Fatalf("Secção '%s' não tem descrição.", key)
 		}
 		// Links não são verificados aqui pois vêm dinamicamente do canal Discord
+	}
+}
+
+// TestWebhookmsgHandler verifica se a secção é enviada para o canal escolhido
+func TestWebhookmsgHandler(t *testing.T) {
+	const linksPath = "/channels/" + testLinksID + "/messages"
+	const destPath = "/channels/" + testDestID + "/messages"
+
+	tests := []struct {
+		name     string
+		secao    string
+		wantSent bool
+		wantMsg  string
+	}{
+		{"sucesso", "links-uteis", true, "✅ Secção **Links Úteis** enviada com sucesso em <#" + testDestID + ">!"},
+		{"secção em falta", "genericos", false, "❌ Secção `genericos` não encontrada."},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := discordtest.New(t)
+			respondLinks(t, s, "SECCAO: links-uteis\nNome | https://x")
+
+			runCommand(t, s, &config.Config{LinksChannelID: testLinksID}, "webhookmsg",
+				stringOption("secao", tt.secao), channelOption("canal", testDestID))
+
+			if content := reply(t, s).Content; !strings.HasPrefix(content, tt.wantMsg) {
+				t.Errorf("Resposta incorreta. Esperado: %q, Encontrado: %q", tt.wantMsg, content)
+			}
+			if !tt.wantSent {
+				checkRequests(t, s, "GET "+linksPath, "PATCH "+replyPath)
+				return
+			}
+			checkRequests(t, s, "GET "+linksPath, "POST "+destPath, "PATCH "+replyPath)
+
+			// Verifica o embed enviado
+			m := sentMessage(t, s, http.MethodPost, destPath)
+			if len(m.Embeds) != 1 {
+				t.Fatalf("Esperava um embed, mas encontrou %d", len(m.Embeds))
+			}
+			embed := m.Embeds[0]
+			if embed.Title != "Links Úteis" {
+				t.Errorf("Título incorreto. Esperado: 'Links Úteis', Encontrado: '%s'", embed.Title)
+			}
+			if len(embed.Fields) != 1 || embed.Fields[0].Value != "[Nome](https://x)\n" {
+				t.Errorf("Links incorretos: %+v", embed.Fields)
+			}
+		})
 	}
 }

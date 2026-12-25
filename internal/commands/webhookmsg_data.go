@@ -3,7 +3,7 @@ package commands
 import (
 	"strings"
 
-	"github.com/bwmarrin/discordgo"
+	"github.com/disgoorg/disgo/discord"
 )
 
 // LinkItem representa um link com nome e URL
@@ -51,7 +51,7 @@ var SectionMeta = map[string]LinkSection{
 //	Nome do Link | https://url.com
 //	Nome de outro Link | https://outro.com
 //	e assim sucessivamente
-func ParseLinksFromMessages(messages []*discordgo.Message) map[string]LinkSection {
+func ParseLinksFromMessages(messages []discord.Message) map[string]LinkSection {
 	result := map[string]LinkSection{}
 
 	// Itera pelas mensagens e tenta extrair as secções e os links

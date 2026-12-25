@@ -1,6 +1,6 @@
 # NEEI Discord Bot
 
-Bot do servidor de Discord do Núcleo de Estudantes de Engenharia Informática da Universidade de Évora (NEEI-UÉ). Trata da moderação, dos tickets de apoio e da partilha de links úteis. Está escrito em Go, com a biblioteca [discordgo](https://github.com/bwmarrin/discordgo).
+Bot do servidor de Discord do Núcleo de Estudantes de Engenharia Informática da Universidade de Évora (NEEI-UÉ). Trata da moderação, dos tickets de apoio e da partilha de links úteis. Está escrito em Go, com a biblioteca [disgo](https://github.com/disgoorg/disgo).
 
 ## O que o bot faz
 
