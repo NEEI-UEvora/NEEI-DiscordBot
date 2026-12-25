@@ -5,7 +5,7 @@ on:
   pull_request:
   push:
     branches:
-      - master
+      - main
   # Lets docker-publish.yml run these same checks before a release
   workflow_call:
 

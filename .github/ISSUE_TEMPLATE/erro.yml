@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         As issues são públicas. Não coloques tokens, conteúdo de tickets nem dados de outras pessoas.
-        Se encontraste uma falha de segurança, segue a [política de segurança](https://github.com/NEEI-UEvora/NEEI-DiscordBot/blob/master/SECURITY.md).
+        Se encontraste uma falha de segurança, segue a [política de segurança](https://github.com/NEEI-UEvora/NEEI-DiscordBot/blob/main/SECURITY.md).
   - type: textarea
     id: aconteceu
     attributes:

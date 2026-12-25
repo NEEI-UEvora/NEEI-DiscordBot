@@ -46,7 +46,7 @@ O projeto é mantido por estudantes e não há prazo de resposta. Os erros que a
 
 ## Quando fechamos uma issue
 
-Uma issue fecha quando o pull request que a resolve entra na `master`. A correção só chega ao servidor na versão seguinte do bot.
+Uma issue fecha quando o pull request que a resolve entra na `main`. A correção só chega ao servidor na versão seguinte do bot.
 
 Também a fechamos se for duplicada, se não for um problema do bot, se decidirmos não avançar ou se faltar informação e ninguém responder ao nosso pedido. Dizemos sempre o motivo. Se tiveres informação nova, comenta e reabrimos.
 

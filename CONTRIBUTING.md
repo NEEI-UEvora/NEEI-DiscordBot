@@ -12,10 +12,10 @@ Procura uma [issue aberta](https://github.com/NEEI-UEvora/NEEI-DiscordBot/issues
 
 ### 2. Criar uma branch
 
-Ninguém faz push diretamente para a `master`. Todas as alterações passam por um pull request, a partir de uma branch criada da `master` atualizada:
+Ninguém faz push diretamente para a `main`. Todas as alterações passam por um pull request, a partir de uma branch criada da `main` atualizada:
 
 ```bash
-git switch master
+git switch main
 git pull
 git switch -c feat/ping
 ```
@@ -46,7 +46,7 @@ O `golangci-lint` [instala-se à parte](https://golangci-lint.run/docs/welcome/i
 
 ### 5. Abrir o pull request
 
-Abre o pull request para a `master`. Na descrição, explica o que mudou, porquê e como testaste. Se resolver uma issue, escreve `Closes #12` (com o número certo) para o GitHub a fechar no merge.
+Abre o pull request para a `main`. Na descrição, explica o que mudou, porquê e como testaste. Se resolver uma issue, escreve `Closes #12` (com o número certo) para o GitHub a fechar no merge.
 
 Se ainda não acabaste mas queres opiniões, abre-o como rascunho (*draft*).
 
@@ -181,8 +181,8 @@ Se o comando tiver opções, testa também o nome, o tipo e a obrigatoriedade de
 
 Esta parte é para quem mantém o projeto e tem permissão de escrita.
 
-1. Confirma que as verificações da `master` passaram, incluindo as de vulnerabilidades.
-2. No GitHub, abre **Actions → Create Release → Run workflow** e escolhe a `master`. Com `dry_run` ativo, o workflow corre as verificações e compila a imagem sem publicar nada.
+1. Confirma que as verificações da `main` passaram, incluindo as de vulnerabilidades.
+2. No GitHub, abre **Actions → Create Release → Run workflow** e escolhe a `main`. Com `dry_run` ativo, o workflow corre as verificações e compila a imagem sem publicar nada.
 3. O workflow calcula o número da versão a partir da última tag, publica a imagem e só depois cria a tag e a release.
 
 O número sobe uma unidade de cada vez: depois de `v1.0.9` vem `v1.1.0`, e depois de `v1.9.9` vem `v2.0.0`. O servidor segue a tag `latest`, por isso instala a versão nova sem mais nenhum passo.
