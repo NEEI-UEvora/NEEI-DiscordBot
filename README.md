@@ -1,126 +1,169 @@
 # NEEI Discord Bot
 
-## Como executar (Localmente)
+Bot do servidor de Discord do Núcleo de Estudantes de Engenharia Informática da Universidade de Évora (NEEI-UÉ). Trata da moderação, dos tickets de apoio e da partilha de links úteis. Está escrito em Go, com a biblioteca [discordgo](https://github.com/bwmarrin/discordgo).
 
-1. **Instalar dependências:**
-   ```bash
-   go mod download
-   ```
+## O que o bot faz
 
-2. **Criar ficheiro `local.env` (exemplo abaixo):**
+### Comandos
 
-| Variável | Obrigatória | Descrição |
-|----------|-------------|-----------|
-| `TOKEN` | Sim | Token do bot no Discord |
-| `SERVER_ID` | Não | ID do servidor (guild) |
-| `ROLE_DEV` | Não | ID do cargo de desenvolvimento |
-| `ROLE_DIRECAO` | Não | ID do cargo de direção |
-| `ROLE_NEEI` | Não | ID do cargo NEEI |
-| `ROLE_DEPTEC` | Não | ID do cargo do Departamento Tecnológico |
-| `ROLE_DEPAPE` | Não | ID do cargo do Departamento de Apoio ao Estudante |
-| `ROLE_DEPIMG` | Não | ID do cargo do Departamento de Imagem |
-| `ROLE_DEPEV` | Não | ID do cargo do Departamento de Eventos |
-| `ROLE_DEPASSEMBLEIA` | Não | ID do cargo de Assembleia |
-| `ROLE_DEPFISCAL` | Não | ID do cargo do Conselho Fiscal |
-| `FORBIDDEN_CHANNEL_ID` | Não | ID do canal com regras de mute automático |
-| `LINKS_CHANNEL_ID` | Não | ID do canal que fornece os links |
-| `AUTO_MUTE_DURATION` | Não | Duração do mute automático (em minutos) |
+| Comando | O que faz | Quem pode usar |
+|---------|-----------|----------------|
+| `/links` | Mostra os links úteis do NEEI, com botões para mudar de secção | Toda a gente |
+| `/hello` | Responde `Hello World!`, para confirmar que o bot está ligado | `ROLE_DEV`, `ROLE_DIRECAO` |
+| `/echo` | Envia no canal o texto que escreveres | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_DEPTEC`, `ROLE_VICE_PRESI_DEPTEC` |
+| `/timeout` | Silencia um membro durante o tempo indicado (`20s`, `15m`, `1h`), até 28 dias | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_DEPTEC`, `ROLE_DEPAPE` |
+| `/kick` | Expulsa um membro, que pode voltar com um novo convite | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_APE`, `ROLE_PRESI_DEPTEC` |
+| `/ban` | Bane um membro | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_APE`, `ROLE_PRESI_DEPTEC` |
+| `/ticketheader` | Publica no canal a mensagem com o botão para criar tickets | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_APE`, `ROLE_PRESI_DEPTEC` |
+| `/webhookmsg` | Publica uma secção de links no canal que escolheres | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_DEPTEC` |
 
-Exemplo rápido de `local.env`:
+Os nomes na última coluna são as variáveis onde se guarda o ID de cada cargo. Basta ter um dos cargos indicados.
+
+> [!WARNING]
+> No `/ban`, a opção `dias` indica quantos dias de mensagens do membro são apagados (de 1 a 7). O ban não expira: só termina quando alguém o retirar nas definições do servidor.
+
+### Tickets
+
+Quem carrega em **Criar Ticket** descreve o problema e o bot abre um canal privado. Esse canal só é visível para quem pediu ajuda, para os cargos `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_APE` e `ROLE_VICE_PRESI_APE` e para os administradores do servidor. Cada pessoa pode ter um ticket aberto de cada vez. O botão **Fechar Ticket** apaga o canal e as mensagens.
+
+### Canal proibido
+
+O bot apaga as mensagens enviadas no canal `FORBIDDEN_CHANNEL_ID` e silencia quem as enviou durante `AUTO_MUTE_DURATION` minutos. Serve para travar contas de spam. Quem tem o cargo `ROLE_NEEI` pode escrever lá sem ser silenciado.
+
+## Correr o bot no teu computador
+
+Precisas de [Go](https://go.dev/doc/install) 1.26 ou mais recente, ou de [Docker](https://docs.docker.com/get-started/get-docker/) com o Compose. Precisas também de um servidor de Discord para testes, onde possas adicionar bots.
+
+### 1. Criar o bot de testes
+
+1. Cria uma aplicação no [Discord Developer Portal](https://discord.com/developers/applications).
+2. Na página **Bot**, gera o token e guarda-o. Quem tiver o token controla o bot, por isso não o partilhes.
+3. Na mesma página, ativa **Message Content Intent**. Sem isto, o bot não consegue ler os links do canal de links.
+4. Em **OAuth2**, cria um convite com os scopes `bot` e `applications.commands` e adiciona o bot ao servidor de testes.
+
+O bot precisa destas permissões no servidor:
+
+| Permissão | Para que serve |
+|-----------|----------------|
+| Ver canais, enviar mensagens, inserir links e ler o histórico | Comandos, links e tickets |
+| Gerir canais | Criar e fechar tickets |
+| Gerir mensagens | Apagar mensagens do canal proibido |
+| Mencionar `@everyone`, `@here` e todos os cargos | Avisar a equipa quando abre um ticket |
+| Expulsar membros, banir membros e silenciar membros | `/kick`, `/ban`, `/timeout` e canal proibido |
+
+### 2. Criar o `local.env`
+
+Clona o repositório e cria um ficheiro `local.env` na raiz do projeto:
+
+```bash
+git clone https://github.com/NEEI-UEvora/NEEI-DiscordBot.git
+cd NEEI-DiscordBot
+```
 
 ```env
 TOKEN=coloca_aqui_o_token
-SERVER_ID=123456789012345678
 ROLE_DEV=123456789012345678
-ROLE_DIRECAO=123456789012345678
-ROLE_NEEI=123456789012345678
 ```
 
+Com estas duas variáveis, o bot arranca e quem tiver o cargo `ROLE_DEV` tem acesso a todos os comandos. Os links e os tickets precisam de [mais variáveis](#configuração). Para obteres um ID, ativa o modo de programador nas definições do Discord, carrega com o botão direito no cargo ou canal e escolhe **Copiar ID**.
 
-3. **Executar o bot:**
-   ```bash
-   go run cmd/neei-discordbot/main.go
-   ```
+O Git ignora o `local.env`, por isso o token não vai parar a um commit.
 
----
+### 3. Arrancar
 
-## Como executar (Docker)
+Com Go:
 
-1. **Forma recomendada (Makefile):**
-   ```bash
-   make up
-   ```
-   Para parar:
-   ```bash
-   make down
-   ```
+```bash
+go run cmd/neei-discordbot/main.go
+```
 
-2. **Produção:**
+Ou com Docker, que compila a imagem a partir do teu código:
 
-   O servidor não tem o código: só uma pasta com o [`deploy/compose.yml`](deploy/compose.yml) e o `local.env`. Nessa pasta:
-   ```bash
-   docker compose up -d
-   ```
-   Para parar:
-   ```bash
-   docker compose down
-   ```
-   Para ver logs:
-   ```bash
-   docker compose logs -f
-   ```
-   As novas versões são instaladas pelo Watchtower do site do NEEI.
+```bash
+make up
+```
 
-   Para lançar uma versão, no GitHub: **Actions → Create Release → Run workflow**, na `master`. A versão é calculada a partir da última tag. Com `dry_run`, corre as verificações e o build sem publicar nada.
+O `make up` ocupa o terminal e mostra os logs. Para o parar, usa `Ctrl+C`. Para remover também o container, corre `make down`.
 
-3. **Alternativa sem `make` (manual):**
+Quando vires `Bot iniciado com sucesso!` e `Comando carregado com sucesso!` nos logs, experimenta `/hello` no servidor de testes.
 
-   **Build da imagem:**
-   ```bash
-   docker build -f docker/Dockerfile -t neei-bot .
-   ```
+<details>
+<summary>Usar Docker sem o <code>make</code></summary>
 
-4. **Executar o container sem docker-compose:**
-   ```bash
-   docker run --name neei-bot -v $(pwd)/local.env:/root/local.env neei-bot
-   ```
+```bash
+docker build -f docker/Dockerfile -t neei-bot .
+docker run --name neei-bot -v "$(pwd)/local.env:/root/local.env" neei-bot
+```
 
-5. **Remover o container caso necessário:**
-   ```bash
-   docker rm neei-bot
-   ```
----
+Para remover o container:
 
-## Estado do Projeto
+```bash
+docker rm -f neei-bot
+```
 
-- [x] Comandos slash base: `hello` e `echo`
-- [x] Moderação: `kick`, `ban` e `timeout`
-- [x] Controlo de acesso por cargos em comandos sensíveis
-- [x] Cooldown por utilizador/comando
-- [x] Sistema de tickets (abrir por botão/modal e fechar por botão)
-- [x] Auto-mute em canal proibido com duração configurável
-- [x] Fila de execução para respeitar rate limits da API do Discord
+</details>
 
----
+## Configuração
+
+O bot lê o `local.env` e as variáveis de ambiente. Se a mesma variável existir nos dois sítios, vale a variável de ambiente. Só o `TOKEN` é obrigatório para arrancar, mas algumas funcionalidades precisam de outras variáveis.
+
+| Variável | Para que serve |
+|----------|----------------|
+| `TOKEN` | Token do bot |
+| `ROLE_DEV` | Cargo de desenvolvimento, com acesso a todos os comandos e aos tickets |
+| `ROLE_DIRECAO` | Cargo da direção, com acesso a todos os comandos e aos tickets |
+| `ROLE_NEEI` | Cargo dos membros do NEEI, que podem escrever no canal proibido |
+| `ROLE_DEPAPE` | Departamento de Apoio ao Estudante (`/timeout`) |
+| `ROLE_PRESI_APE` | Presidente do Apoio ao Estudante (`/kick`, `/ban`, `/ticketheader` e tickets) |
+| `ROLE_VICE_PRESI_APE` | Vice-presidente do Apoio ao Estudante (tickets) |
+| `ROLE_PRESI_DEPTEC` | Presidente do Departamento Tecnológico (todos os comandos menos `/hello`) |
+| `ROLE_VICE_PRESI_DEPTEC` | Vice-presidente do Departamento Tecnológico (`/echo`) |
+| `FORBIDDEN_CHANNEL_ID` | Canal proibido. Sem esta variável, a funcionalidade fica desligada |
+| `AUTO_MUTE_DURATION` | Minutos de silêncio para quem escreve no canal proibido |
+| `LINKS_CHANNEL_ID` | Canal de onde o bot lê os links para `/links` e `/webhookmsg` |
+
+Para testar os tickets, preenche `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_APE` e `ROLE_VICE_PRESI_APE`, porque o bot usa os quatro cargos ao criar o canal.
+
+<details>
+<summary>Variáveis que o bot lê mas ainda não usa</summary>
+
+- `SERVER_ID`
+- `ROLE_DEPTEC`, `ROLE_DEPIMG`, `ROLE_DEPEV`, `ROLE_DEPASSEMBLEIA`, `ROLE_DEPFISCAL`
+- `ROLE_PRESI_IMG`, `ROLE_PRESI_EV`, `ROLE_PRESI_ASSEMBLEIA`, `ROLE_PRESI_FISCAL`
+- `ROLE_VICE_PRESI_IMG`, `ROLE_VICE_PRESI_EV`, `ROLE_VICE_PRESI_ASSEMBLEIA`, `ROLE_VICE_PRESI_FISCAL`
+
+</details>
+
+### Canal de links
+
+O bot lê as últimas 20 mensagens do canal `LINKS_CHANNEL_ID`. Cada mensagem é uma secção e tem este formato:
+
+```text
+SECCAO: links-uteis
+Nome do link | https://exemplo.pt
+Nome de outro link | https://exemplo.pt/outro
+```
+
+As secções aceites são `links-uteis`, `drives-resumos`, `genericos` e `redes-sociais`. Se houver duas mensagens para a mesma secção, conta a mais recente.
+
+## Produção
+
+Em produção, o bot corre a partir da imagem publicada em cada versão, sem uma cópia do código no servidor. A pasta do servidor só precisa do [`deploy/compose.yml`](deploy/compose.yml) e de um `local.env`. Dentro dela:
+
+```bash
+docker compose up -d     # arrancar
+docker compose logs -f   # ver os logs
+docker compose down      # parar
+```
+
+O Watchtower do site do NEEI vigia a imagem e instala as versões novas. O processo para publicar uma versão está no [guia de contribuição](CONTRIBUTING.md#publicar-uma-versão).
 
 ## Contribuir
-Para contribuir leia [CONTRIBUTING.md](https://github.com/NEEI-UEvora/NEEI-DiscordBot/blob/master/CONTRIBUTING.md).
 
----
+Lê o [guia de contribuição](CONTRIBUTING.md) antes de abrires um pull request. Para comunicares um erro ou sugerires uma funcionalidade, segue a [política de issues](ISSUES.md). As falhas de segurança são comunicadas em privado, como explica a [política de segurança](SECURITY.md).
 
-## Copyright
+## Licença
 
-Copyright (c) the respective contributors, as shown in [Contributors](https://github.com/NEEI-UEvora/NEEI-DiscordBot/graphs/contributors).
+Copyright (c) dos respetivos [contribuidores](https://github.com/NEEI-UEvora/NEEI-DiscordBot/graphs/contributors).
 
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU Affero General Public License as published
-by the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-GNU Affero General Public License for more details.
-
-You should have received a copy of the GNU Affero General Public License
-along with this program.  If not, see <http://www.gnu.org/licenses/>.
+Este programa é software livre, distribuído nos termos da GNU Affero General Public License, versão 3 ou (à tua escolha) qualquer versão posterior, e sem qualquer garantia. O texto completo está em [LICENSE](LICENSE).
