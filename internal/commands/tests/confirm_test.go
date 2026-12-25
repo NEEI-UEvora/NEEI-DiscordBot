@@ -114,8 +114,8 @@ func lastReply(t *testing.T, s *discordtest.Server) message {
 	return message{}
 }
 
-// checkReply verifica o texto e a cor da última resposta
-func checkReply(t *testing.T, s *discordtest.Server, color int, want string) {
+// checkLastReply verifica o texto e a cor da última resposta
+func checkLastReply(t *testing.T, s *discordtest.Server, color int, want string) {
 	t.Helper()
 	m := lastReply(t, s)
 	if len(m.Embeds) != 1 || m.Embeds[0].Color != color || !strings.Contains(m.Embeds[0].Description, want) || len(m.Components) != 0 {
@@ -313,7 +313,7 @@ func TestBanConfirm(t *testing.T) {
 		"POST "+clickPath, "GET "+memberPath, "GET "+guildPath, // verificações ao confirmar
 		"POST "+dmPath, "POST "+noticePath, "PUT "+banPath, "POST "+logPath, "PATCH "+replyPath,
 	)
-	checkReply(t, s, commands.ColorSuccess, "**alvo** foi banido com sucesso.")
+	checkLastReply(t, s, commands.ColorSuccess, "**alvo** foi banido com sucesso.")
 
 	click(t, s, moderationConfig(), "ban_confirmar:"+banID)
 	checkClick(t, s, expired)
@@ -407,7 +407,7 @@ func TestBanChangedBeforeConfirm(t *testing.T) {
 		askBan(t, s)
 		respondMember(s, roleBoard)
 		click(t, s, moderationConfig(), "ban_confirmar:"+banID)
-		checkReply(t, s, commands.ColorWarning, "Não podes fazer isto a um membro com um cargo igual ou superior ao teu.")
+		checkLastReply(t, s, commands.ColorWarning, "Não podes fazer isto a um membro com um cargo igual ou superior ao teu.")
 		checkBanned(t, s, false)
 	})
 
@@ -416,7 +416,7 @@ func TestBanChangedBeforeConfirm(t *testing.T) {
 		askBan(t, s)
 		s.Respond(http.MethodGet, memberPath, http.StatusNotFound, `{"code": 10007, "message": "Unknown Member"}`)
 		click(t, s, moderationConfig(), "ban_confirmar:"+banID)
-		checkReply(t, s, commands.ColorSuccess, "**alvo** foi banido com sucesso.")
+		checkLastReply(t, s, commands.ColorSuccess, "**alvo** foi banido com sucesso.")
 		checkBanned(t, s, true)
 	})
 
@@ -425,7 +425,7 @@ func TestBanChangedBeforeConfirm(t *testing.T) {
 		askBan(t, s)
 		s.Respond(http.MethodGet, memberPath, http.StatusForbidden, "{}")
 		click(t, s, moderationConfig(), "ban_confirmar:"+banID)
-		checkReply(t, s, commands.ColorError, "O membro não foi banido, usa /ban novamente.")
+		checkLastReply(t, s, commands.ColorError, "O membro não foi banido, usa /ban novamente.")
 		checkBanned(t, s, false)
 	})
 
@@ -475,7 +475,7 @@ func TestPunishmentNotice(t *testing.T) {
 			if _, logged := s.Find(http.MethodPost, logPath); logged {
 				t.Error("Um castigo que falhou não devia ser registado.")
 			}
-			checkReply(t, s, commands.ColorError, "O bot não tem permissão para isto.")
+			checkLastReply(t, s, commands.ColorError, "O bot não tem permissão para isto.")
 		})
 	}
 }

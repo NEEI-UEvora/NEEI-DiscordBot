@@ -8,11 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/disgoorg/disgo/bot"
 	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/events"
 	"github.com/disgoorg/omit"
-	"github.com/disgoorg/snowflake/v2"
 	"github.com/rs/zerolog/log"
 )
 
@@ -148,20 +146,4 @@ func makeTimeoutHandler(cfg *config.Config) func(*events.ApplicationCommandInter
 		ReplySuccess(e, fmt.Sprintf("**%s** está em timeout até <t:%d:f> (<t:%d:R>).", targetUser.Username, until, until))
 		logger.Info().Str("id", targetUser.ID.String()).Str("moderador", e.User().Username).Msg(targetUser.Username + " colocado em timeout por " + durationStr + ".")
 	}
-}
-
-// ApplyTimeout silencia um membro sem o avisar nem registar a ação
-func ApplyTimeout(client *bot.Client, guildID, userID snowflake.ID, duration time.Duration) error {
-
-	// Calculamos até quando o timeout deve ocorrer
-	timeoutUntil := time.Now().Add(duration)
-
-	// Editamos o user com UpdateMember
-	_, err := client.Rest.UpdateMember(guildID, userID, discord.MemberUpdate{
-		CommunicationDisabledUntil: omit.NewPtr(timeoutUntil),
-	})
-	if err != nil {
-		return err
-	}
-	return nil
 }
