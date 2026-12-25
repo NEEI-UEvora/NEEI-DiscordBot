@@ -59,7 +59,7 @@ var defaultPeople = people{modRole: roleSupport, targetRole: roleMember, permiss
 type option struct {
 	Name  string                               `json:"name"`
 	Type  discord.ApplicationCommandOptionType `json:"type"`
-	Value string                               `json:"value"`
+	Value any                                  `json:"value"`
 }
 
 func userOption(name, id string) option {
@@ -68,6 +68,10 @@ func userOption(name, id string) option {
 
 func stringOption(name, value string) option {
 	return option{name, discord.ApplicationCommandOptionTypeString, value}
+}
+
+func intOption(name string, value int) option {
+	return option{name, discord.ApplicationCommandOptionTypeInt, value}
 }
 
 func channelOption(name, id string) option {
