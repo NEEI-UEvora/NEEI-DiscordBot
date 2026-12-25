@@ -10,12 +10,77 @@ import (
 	"github.com/disgoorg/disgo/bot"
 	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/events"
+	"github.com/disgoorg/omit"
 	"github.com/disgoorg/snowflake/v2"
 	"github.com/rs/zerolog/log"
 )
 
 // ticketPermissions é o que pode fazer num ticket quem tem acesso a ele
 const ticketPermissions = discord.PermissionViewChannel | discord.PermissionSendMessages | discord.PermissionReadMessageHistory
+
+func init() {
+	commands.AddComponent("ticketCreateButton", openTicketModal)
+	commands.AddComponent("ticketCloseButton", closeTicket)
+	commands.AddModal("ticketCreationModal", submitTicket)
+}
+
+// openTicketModal mostra o formulário para descrever o problema
+func openTicketModal(e *events.ComponentInteractionCreate, _ *config.Config, _ string) {
+	input := discord.TextInputComponent{
+		CustomID:    "ticketReason",
+		Style:       discord.TextInputStyleParagraph,
+		Placeholder: "Ex. Não consigo falar no canal de voz, ou tenho uma sugestão para o servidor.",
+		Required:    true,
+		MinLength:   omit.Ptr(10),
+		MaxLength:   2000,
+	}
+	err := e.Modal(discord.ModalCreate{
+		CustomID: "ticketCreationModal",
+		Title:    "Criar Ticket",
+		Components: []discord.LayoutComponent{
+			discord.NewLabel("Descreva o seu problema:", input),
+		},
+	})
+	if err != nil {
+		log.Error().Err(err).Msg("Erro ao abrir modal de criação de ticket.")
+	}
+}
+
+// closeTicket apaga o canal do ticket
+func closeTicket(e *events.ComponentInteractionCreate, _ *config.Config, _ string) {
+	err := e.Client().Rest.DeleteChannel(e.Channel().ID())
+	if err != nil {
+		log.Error().Err(err).Msg("Erro ao fechar ticket.")
+		commands.SendEphemeral(e, "Erro interno do bot.")
+		return
+	}
+
+	log.Info().Str("channel_id", e.Channel().ID().String()).Msg("Ticket fechado.")
+}
+
+// submitTicket abre o ticket com a descrição do formulário
+func submitTicket(e *events.ModalSubmitInteractionCreate, cfg *config.Config, _ string) {
+	if err := commands.DeferResponse(e, true); err != nil {
+		return
+	}
+
+	description := e.Data.Text("ticketReason")
+
+	channel, err := e.Client().Rest.GetChannel(e.Channel().ID())
+	if err != nil {
+		log.Error().Err(err).Msg("Erro ao obter canal para ticket.")
+		commands.EditDeferredResponse(e, "Erro interno do bot.")
+		return
+	}
+
+	// O ticket fica na categoria do canal onde está o botão
+	var categoryID *snowflake.ID
+	if guildChannel, ok := channel.(discord.GuildChannel); ok {
+		categoryID = guildChannel.ParentID()
+	}
+
+	createTicket(e, description, categoryID, cfg)
+}
 
 // ticketMutex impede que dois formulários enviados ao mesmo tempo abram dois tickets
 var ticketMutex sync.Mutex

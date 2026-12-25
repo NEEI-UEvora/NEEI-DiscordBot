@@ -56,6 +56,7 @@ func Start(ctx context.Context, token string, cfg *config.Config) (*bot.Client, 
 				Msg("Bot iniciado com sucesso!")
 		}),
 		bot.WithEventListenerFunc(slashCommandHandler),
+		bot.WithEventListenerFunc(autocompleteHandler),
 		bot.WithEventListenerFunc(buttonHandler(cfg)),
 		bot.WithEventListenerFunc(modalHandler(cfg)),
 		bot.WithEventListenerFunc(messageCreateHandler(cfg)),

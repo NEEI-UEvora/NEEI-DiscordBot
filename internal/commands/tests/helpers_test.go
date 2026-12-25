@@ -178,3 +178,11 @@ func respondLinks(t *testing.T, s *discordtest.Server, contents ...string) {
 	}
 	s.Respond(http.MethodGet, "/channels/"+testLinksID+"/messages", http.StatusOK, string(body))
 }
+
+// text devolve o texto de uma mensagem, esteja no conteúdo ou no primeiro embed
+func (m message) text() string {
+	if m.Content == "" && len(m.Embeds) > 0 {
+		return m.Embeds[0].Description
+	}
+	return m.Content
+}

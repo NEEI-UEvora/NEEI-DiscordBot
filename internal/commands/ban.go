@@ -80,7 +80,7 @@ func banHandler(e *events.ApplicationCommandInteractionCreate) {
 
 	// Quem já saiu do servidor não tem cargos e também pode ser banido
 	if target, ok := data.OptMember("membro"); ok {
-		if msg := checkRank(e, target); msg != "" {
+		if msg := CheckRank(e, target.Member); msg != "" {
 			EditDeferredResponse(e, msg)
 			return
 		}
@@ -90,7 +90,7 @@ func banHandler(e *events.ApplicationCommandInteractionCreate) {
 	err := e.Client().Rest.AddBan(*e.GuildID(), user.ID, deleteTime, rest.WithReason(reason))
 	if err != nil {
 		log.Error().Err(err).Str("component", "commandBan").Str("id", user.ID.String()).Msg("Erro ao banir membro.")
-		EditDeferredResponse(e, moderationError(err, "ERRO: Falha ao banir membro."))
+		EditDeferredResponse(e, ModerationError(err, "ERRO: Falha ao banir membro."))
 		return
 	}
 

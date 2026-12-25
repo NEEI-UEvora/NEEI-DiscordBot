@@ -13,6 +13,9 @@ type Interaction interface {
 	Client() *bot.Client
 	ApplicationID() snowflake.ID
 	Token() string
+	GuildID() *snowflake.ID
+	Member() *discord.ResolvedMember
+	User() discord.User
 	CreateMessage(messageCreate discord.MessageCreate, opts ...rest.RequestOpt) error
 	DeferCreateMessage(ephemeral bool, opts ...rest.RequestOpt) error
 }

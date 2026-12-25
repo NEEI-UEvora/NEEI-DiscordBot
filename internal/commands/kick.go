@@ -50,7 +50,7 @@ func kickHandler(e *events.ApplicationCommandInteractionCreate) {
 		EditDeferredResponse(e, msgNotInServer)
 		return
 	}
-	if msg := checkRank(e, target); msg != "" {
+	if msg := CheckRank(e, target.Member); msg != "" {
 		EditDeferredResponse(e, msg)
 		return
 	}
@@ -59,7 +59,7 @@ func kickHandler(e *events.ApplicationCommandInteractionCreate) {
 	err := e.Client().Rest.RemoveMember(*e.GuildID(), user.ID)
 	if err != nil {
 		log.Error().Err(err).Str("component", "commandKick").Str("id", user.ID.String()).Msg("Erro ao expulsar membro.")
-		EditDeferredResponse(e, moderationError(err, "ERRO: Falha ao expulsar membro."))
+		EditDeferredResponse(e, ModerationError(err, "ERRO: Falha ao expulsar membro."))
 		return
 	}
 

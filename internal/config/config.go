@@ -43,6 +43,8 @@ type Config struct {
 	MuteChannelID           string `mapstructure:"FORBIDDEN_CHANNEL_ID"`
 	AutoMuteDuration        int    `mapstructure:"-"` // AUTO_MUTE_DURATION, lido à parte para um valor inválido não impedir o arranque
 	LinksChannelID          string `mapstructure:"LINKS_CHANNEL_ID"`
+	LogChannelID            string `mapstructure:"LOG_CHANNEL_ID"`
+	TicketLogChannelID      string `mapstructure:"TICKET_LOG_CHANNEL_ID"`
 }
 
 func LoadConfig() (*Config, error) {
@@ -83,6 +85,8 @@ func LoadConfig() (*Config, error) {
 		"FORBIDDEN_CHANNEL_ID",
 		"AUTO_MUTE_DURATION",
 		"LINKS_CHANNEL_ID",
+		"LOG_CHANNEL_ID",
+		"TICKET_LOG_CHANNEL_ID",
 	} {
 		if err := viper.BindEnv(key); err != nil {
 			return nil, fmt.Errorf("erro ao associar a variável %s: %w", key, err)

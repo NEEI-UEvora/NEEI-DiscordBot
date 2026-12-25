@@ -119,3 +119,11 @@ func expectDeferred(t *testing.T, s *discordtest.Server, flags int) {
 		t.Fatalf("A interação devia ser confirmada antes de tudo, mas o primeiro pedido foi: %+v", first)
 	}
 }
+
+// text devolve o texto de uma mensagem, esteja no conteúdo ou no primeiro embed
+func (m message) text() string {
+	if m.Content == "" && len(m.Embeds) > 0 {
+		return m.Embeds[0].Description
+	}
+	return m.Content
+}

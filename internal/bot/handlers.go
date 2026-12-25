@@ -12,8 +12,6 @@ import (
 
 	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/events"
-	"github.com/disgoorg/omit"
-	"github.com/disgoorg/snowflake/v2"
 	"github.com/rs/zerolog/log"
 )
 
@@ -85,21 +83,7 @@ func slashCommandHandler(e *events.ApplicationCommandInteractionCreate) {
 
 		// Verificamos se o comando quer uma role
 		if len(cmd.RequiredRoles) > 0 {
-			authorized := false
-
-			// Se no futuro houver atraso na verificação podemos usar um map
-			// Double loop para verificar todas as roles
-		RoleCheckLoop:
-			for _, userRole := range e.Member().RoleIDs {
-				for _, requiredRole := range cmd.RequiredRoles {
-					if userRole.String() == requiredRole {
-						authorized = true
-						break RoleCheckLoop
-					}
-				}
-			}
-
-			if !authorized {
+			if !commands.HasRole(e.Member(), cmd.RequiredRoles) {
 				logger.Warn().
 					Any("user_roles", e.Member().RoleIDs).
 					Strs("required_roles", cmd.RequiredRoles).
@@ -120,6 +104,12 @@ func slashCommandHandler(e *events.ApplicationCommandInteractionCreate) {
 
 		logger.Info().Msg("Comando handler a ser executado.")
 
+		// Um formulário tem de ser a primeira resposta à interação
+		if cmd.OpensModal {
+			cmd.Handler(e)
+			return
+		}
+
 		// ACK imediato para o token não expirar enquanto o comando é processado
 		if err := commands.DeferResponse(e, cmd.Ephemeral); err != nil {
 			logger.Error().Err(err).Msg("Falha ao defer a resposta da interação.")
@@ -136,6 +126,15 @@ func slashCommandHandler(e *events.ApplicationCommandInteractionCreate) {
 	}
 }
 
+// autocompleteHandler sugere valores para as opções dos comandos
+func autocompleteHandler(e *events.AutocompleteInteractionCreate) {
+	cmd, ok := commands.CommandMap[e.Data.CommandName]
+	if !ok || cmd.Autocomplete == nil {
+		return
+	}
+	cmd.Autocomplete(e)
+}
+
 func buttonHandler(cfg *config.Config) func(e *events.ComponentInteractionCreate) {
 	return func(e *events.ComponentInteractionCreate) {
 		handleButtonInteraction(e, cfg)
@@ -145,44 +144,19 @@ func buttonHandler(cfg *config.Config) func(e *events.ComponentInteractionCreate
 func handleButtonInteraction(e *events.ComponentInteractionCreate, cfg *config.Config) {
 	customID := e.Data.CustomID()
 
-	switch customID {
-	case "ticketCreateButton":
-		input := discord.TextInputComponent{
-			CustomID:    "ticketReason",
-			Style:       discord.TextInputStyleParagraph,
-			Placeholder: "Ex. Não consigo falar no canal de voz, ou tenho uma sugestão para o servidor.",
-			Required:    true,
-			MinLength:   omit.Ptr(10),
-			MaxLength:   2000,
-		}
-		err := e.Modal(discord.ModalCreate{
-			CustomID: "ticketCreationModal",
-			Title:    "Criar Ticket",
-			Components: []discord.LayoutComponent{
-				discord.NewLabel("Descreva o seu problema:", input),
-			},
-		})
-		if err != nil {
-			log.Error().Err(err).Msg("Erro ao abrir modal de criação de ticket.")
-		}
-	case "ticketCloseButton":
-		err := e.Client().Rest.DeleteChannel(e.Channel().ID())
-		if err != nil {
-			log.Error().Err(err).Msg("Erro ao fechar ticket.")
-			commands.SendEphemeral(e, "Erro interno do bot.")
-			return
-		}
+	// Verifica se é um botão de navegação do comando links
+	if strings.HasPrefix(customID, "links_prev_") || strings.HasPrefix(customID, "links_next_") {
+		handleLinksNavigation(e, cfg)
+		return
+	}
 
-		log.Info().Str("channel_id", e.Channel().ID().String()).Msg("Ticket fechado.")
-	default:
-		// Verifica se é um botão de navegação do comando links
-		if strings.HasPrefix(customID, "links_prev_") || strings.HasPrefix(customID, "links_next_") {
-			handleLinksNavigation(e, cfg)
-			return
-		}
+	handler, arg, ok := commands.FindComponent(customID)
+	if !ok {
 		log.Warn().Str("custom_id", customID).Msg("Interação de botão recebida com CustomID desconhecido. Ignorada.")
 		commands.SendEphemeral(e, "Ação desconhecida.")
+		return
 	}
+	handler(e, cfg, arg)
 }
 
 func modalHandler(cfg *config.Config) func(e *events.ModalSubmitInteractionCreate) {
@@ -192,35 +166,13 @@ func modalHandler(cfg *config.Config) func(e *events.ModalSubmitInteractionCreat
 }
 
 func handleModalSubmit(e *events.ModalSubmitInteractionCreate, cfg *config.Config) {
-	data := e.Data
-
-	switch data.CustomID {
-	case "ticketCreationModal":
-		if err := commands.DeferResponse(e, true); err != nil {
-			return
-		}
-
-		description := data.Text("ticketReason")
-
-		channel, err := e.Client().Rest.GetChannel(e.Channel().ID())
-		if err != nil {
-			log.Error().Err(err).Msg("Erro ao obter canal para ticket.")
-			commands.EditDeferredResponse(e, "Erro interno do bot.")
-			return
-		}
-
-		// O ticket fica na categoria do canal onde está o botão
-		var categoryID *snowflake.ID
-		if guildChannel, ok := channel.(discord.GuildChannel); ok {
-			categoryID = guildChannel.ParentID()
-		}
-
-		createTicket(e, description, categoryID, cfg)
-
-	default:
-		log.Warn().Str("custom_id", data.CustomID).Msg("Interação de modal recebida com CustomID desconhecido. Ignorada.")
+	handler, arg, ok := commands.FindModal(e.Data.CustomID)
+	if !ok {
+		log.Warn().Str("custom_id", e.Data.CustomID).Msg("Interação de modal recebida com CustomID desconhecido. Ignorada.")
 		commands.SendEphemeral(e, "Ação desconhecida.")
+		return
 	}
+	handler(e, cfg, arg)
 }
 
 // startCooldownCleaner inicia uma goroutine que periodicamente limpa entradas expiradas do mapa de cooldowns

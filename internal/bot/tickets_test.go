@@ -70,8 +70,8 @@ func TestUnknownCustomID(t *testing.T) {
 	})
 }
 
-// submitTicket submete o formulário num canal da categoria dada, num servidor com estes canais
-func submitTicket(t *testing.T, cfg *config.Config, parentID, channels string) *discordtest.Server {
+// submitTestTicket submete o formulário num canal da categoria dada, num servidor com estes canais
+func submitTestTicket(t *testing.T, cfg *config.Config, parentID, channels string) *discordtest.Server {
 	t.Helper()
 	s := discordtest.New(t)
 	s.Respond("GET", "/channels/"+channelID, 200, fmt.Sprintf(`{"id": %q, "type": 0, "guild_id": %q, "name": "tickets", "parent_id": %s}`, channelID, serverID, parentID))
@@ -101,7 +101,7 @@ func TestTicketCreated(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s := submitTicket(t, testConfig(), tt.parentID, tt.channels)
+			s := submitTestTicket(t, testConfig(), tt.parentID, tt.channels)
 
 			type overwrite struct {
 				ID    string `json:"id"`
@@ -173,7 +173,7 @@ func TestTicketRefused(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s := submitTicket(t, tt.cfg, tt.parentID, tt.channels)
+			s := submitTestTicket(t, tt.cfg, tt.parentID, tt.channels)
 			if _, created := s.Find("POST", channelsPath); created {
 				t.Fatal("O canal não devia ter sido criado.")
 			}

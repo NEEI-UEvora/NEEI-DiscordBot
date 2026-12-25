@@ -74,7 +74,7 @@ func timeoutHandler(e *events.ApplicationCommandInteractionCreate) {
 		EditDeferredResponse(e, "O Discord não permite silenciar administradores.")
 		return
 	}
-	if msg := checkRank(e, target); msg != "" {
+	if msg := CheckRank(e, target.Member); msg != "" {
 		EditDeferredResponse(e, msg)
 		return
 	}
@@ -82,7 +82,7 @@ func timeoutHandler(e *events.ApplicationCommandInteractionCreate) {
 	// Aplicamos o timeout usando a função dedicada
 	err = ApplyTimeout(e.Client(), *e.GuildID(), targetUser.ID, duration)
 	if err != nil {
-		EditDeferredResponse(e, moderationError(err, "ERRO: Falha ao colocar o membro em timeout."))
+		EditDeferredResponse(e, ModerationError(err, "ERRO: Falha ao colocar o membro em timeout."))
 		logger.Error().Err(err).Str("component", "commandTimeout").Msg("Erro ao colocar o membro em timeout.")
 		return
 	}
