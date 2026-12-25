@@ -3,10 +3,17 @@ package config
 import (
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/viper"
+)
+
+// Minutos de timeout no canal proibido
+const (
+	defaultAutoMuteDuration = 60
+	maxAutoMuteDuration     = 28 * 24 * 60 // Limite do Discord
 )
 
 type Config struct {
@@ -34,8 +41,10 @@ type Config struct {
 	RoleVicePresiAssembleia string `mapstructure:"ROLE_VICE_PRESI_ASSEMBLEIA"`
 	RoleVicePresiFiscal     string `mapstructure:"ROLE_VICE_PRESI_FISCAL"`
 	MuteChannelID           string `mapstructure:"FORBIDDEN_CHANNEL_ID"`
-	AutoMuteDuration        int    `mapstructure:"AUTO_MUTE_DURATION"`
+	AutoMuteDuration        int    `mapstructure:"-"` // AUTO_MUTE_DURATION, lido à parte para um valor inválido não impedir o arranque
 	LinksChannelID          string `mapstructure:"LINKS_CHANNEL_ID"`
+	LogChannelID            string `mapstructure:"LOG_CHANNEL_ID"`
+	TicketLogChannelID      string `mapstructure:"TICKET_LOG_CHANNEL_ID"`
 }
 
 func LoadConfig() (*Config, error) {
@@ -76,6 +85,8 @@ func LoadConfig() (*Config, error) {
 		"FORBIDDEN_CHANNEL_ID",
 		"AUTO_MUTE_DURATION",
 		"LINKS_CHANNEL_ID",
+		"LOG_CHANNEL_ID",
+		"TICKET_LOG_CHANNEL_ID",
 	} {
 		if err := viper.BindEnv(key); err != nil {
 			return nil, fmt.Errorf("erro ao associar a variável %s: %w", key, err)
@@ -88,9 +99,8 @@ func LoadConfig() (*Config, error) {
 	// Lemos o ficheiro .env
 	if err := viper.ReadInConfig(); err != nil {
 		var configFileNotFoundError viper.ConfigFileNotFoundError
-		if errors.As(err, &configFileNotFoundError) {
-			log.Warn().Msg("Ficheiro local.env não encontrado.")
-		} else {
+		// No Docker o ficheiro não existe, porque as variáveis já vêm do ambiente
+		if !errors.As(err, &configFileNotFoundError) {
 			return nil, err
 		}
 	}
@@ -103,8 +113,19 @@ func LoadConfig() (*Config, error) {
 
 	// Verificamos campos obrigatórios
 	if config.Token == "" {
-		log.Fatal().Msg("ERRO: TOKEN vazio; verifique o arquivo local.env")
+		log.Fatal().Msg("ERRO: TOKEN vazio; verifica o local.env ou as variáveis de ambiente")
 		return nil, fmt.Errorf("TOKEN vazio no local.env")
+	}
+
+	// Sem uma duração válida, o timeout do canal proibido acabava assim que começava ou era recusado
+	minutes := viper.GetString("AUTO_MUTE_DURATION")
+	var err error
+	config.AutoMuteDuration, err = strconv.Atoi(strings.TrimSpace(minutes))
+	if err != nil || config.AutoMuteDuration < 1 || config.AutoMuteDuration > maxAutoMuteDuration {
+		if config.MuteChannelID != "" {
+			log.Warn().Str("valor", minutes).Msgf("AUTO_MUTE_DURATION em falta ou inválido. A usar %d minutos.", defaultAutoMuteDuration)
+		}
+		config.AutoMuteDuration = defaultAutoMuteDuration
 	}
 
 	return &config, nil

@@ -22,7 +22,7 @@ Escreve de preferência em português.
 
 ## O que escrever
 
-Para um erro, diz que comando usaste, o que esperavas, o que aconteceu e como repetir o problema. "O `/links` não funciona" obriga-nos a perguntar o resto. "O `/links` mostra a primeira secção, mas o botão Seguinte não faz nada" já nos diz por onde começar.
+Para um erro, diz que comando usaste, o que esperavas, o que aconteceu e como repetir o problema. "O `/links` não funciona" obriga-nos a perguntar o resto. "O `/links` mostra a primeira secção, mas escolher outra no menu não faz nada" já nos diz por onde começar.
 
 Para uma sugestão, começa pelo problema que queres resolver e só depois descreve a solução. Pode haver uma forma mais simples de lá chegar.
 

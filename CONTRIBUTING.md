@@ -85,13 +85,14 @@ import (
 	"NEEI-DiscordBot/internal/config"
 	"time"
 
-	"github.com/bwmarrin/discordgo"
+	"github.com/disgoorg/disgo/discord"
+	"github.com/disgoorg/disgo/events"
 )
 
 func init() {
 	AddCommand(func(cfg *config.Config) BotCommand {
 		return BotCommand{
-			Definition: &discordgo.ApplicationCommand{
+			Definition: discord.SlashCommandCreate{
 				Name:        "ping",
 				Description: "Responde 'Pong!'",
 			},
@@ -104,8 +105,8 @@ func init() {
 }
 
 // pingHandler contém a lógica do comando
-func pingHandler(s *discordgo.Session, i *discordgo.InteractionCreate) {
-	EditDeferredResponse(s, i, "Pong!")
+func pingHandler(e *events.ApplicationCommandInteractionCreate) {
+	EditDeferredResponse(e, "Pong!")
 }
 ```
 
@@ -116,12 +117,14 @@ func pingHandler(s *discordgo.Session, i *discordgo.InteractionCreate) {
 | `RequiredRoles` | Cargos que podem usar o comando. Com `nil`, toda a gente pode |
 | `Cooldown` | Tempo que cada pessoa espera até poder repetir o comando, no máximo 10 minutos |
 | `Ephemeral` | Com `true`, só quem usou o comando vê a resposta |
+| `OpensModal` | Com `true`, o bot não confirma a interação e o handler tem de abrir logo um formulário |
+| `Autocomplete` | Função opcional que sugere valores enquanto a pessoa escreve as opções |
 
-O Discord só espera três segundos por uma resposta. Para não perder a interação, o bot confirma-a antes de chamar o teu handler. É por isso que o handler responde com `EditDeferredResponse`. Se usares `s.InteractionRespond`, o Discord devolve um erro, porque a interação já foi confirmada.
+O Discord só espera três segundos por uma resposta. Para não perder a interação, o bot confirma-a antes de chamar o teu handler. É por isso que o handler responde com `EditDeferredResponse`. Se usares `e.CreateMessage`, o Discord devolve um erro, porque a interação já foi confirmada.
 
 ### Testar o comando
 
-Cada comando tem de ter um teste em `internal/commands/tests/`. Os testes confirmam a definição do comando sem se ligarem ao Discord. Para o `/ping`, em `ping_test.go`:
+Cada comando tem de ter um teste em `internal/commands/tests/`. Os testes não se ligam ao Discord: para testar o handler, o package `internal/discordtest` simula-o. Para o `/ping`, em `ping_test.go`:
 
 ```go
 package tests

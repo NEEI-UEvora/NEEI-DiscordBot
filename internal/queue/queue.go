@@ -6,15 +6,14 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/bwmarrin/discordgo"
+	"github.com/disgoorg/disgo/events"
 	"github.com/rs/zerolog/log"
 )
 
 // Request representa o request da execução de um comando
 type Request struct {
-	Session     *discordgo.Session
-	Interaction *discordgo.InteractionCreate
-	Handler     func(s *discordgo.Session, i *discordgo.InteractionCreate)
+	Event   *events.ApplicationCommandInteractionCreate
+	Handler func(e *events.ApplicationCommandInteractionCreate)
 }
 
 // Tamanho do buffer da fila de requests
@@ -48,9 +47,10 @@ func StartQueue(ctx context.Context) {
 						defer func() {
 							if r := recover(); r != nil {
 								log.Error().Str("panic", fmt.Sprintf("%v", r)).Msg("Erro ao executar request na fila.")
+								commands.EditDeferredResponse(request.Event, "Erro interno do bot.")
 							}
 						}()
-						request.Handler(request.Session, request.Interaction)
+						request.Handler(request.Event)
 					}()
 				}
 			}
@@ -59,14 +59,15 @@ func StartQueue(ctx context.Context) {
 }
 
 // Enqueue adiciona um request na fila
-func Enqueue(s *discordgo.Session, i *discordgo.InteractionCreate, handler func(s *discordgo.Session, i *discordgo.InteractionCreate)) {
+func Enqueue(e *events.ApplicationCommandInteractionCreate, handler func(e *events.ApplicationCommandInteractionCreate)) {
 	select {
-	case requestQueue <- Request{s, i, handler}:
+	case requestQueue <- Request{e, handler}:
 		// Foi adicionado no buffer
 		log.Debug().Msg("Request adicionado na fila.")
 	default:
 		// Buffer cheio
 		log.Warn().Msg("Buffer de requests cheio.")
-		commands.SendEphemeral(s, i, "Bot sobrecarregado. Tente novamente em alguns segundos.")
+		// O comando já foi confirmado, por isso o aviso tem de editar a resposta
+		commands.ReplyWarning(e, "Bot sobrecarregado. Tenta novamente em alguns segundos.")
 	}
 }

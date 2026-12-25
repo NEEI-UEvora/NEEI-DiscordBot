@@ -3,12 +3,12 @@ package tests
 import (
 	"NEEI-DiscordBot/internal/commands"
 	"NEEI-DiscordBot/internal/config"
-	"io"
+	"NEEI-DiscordBot/internal/discordtest"
 	"net/http"
 	"strings"
 	"testing"
 
-	"github.com/bwmarrin/discordgo"
+	"github.com/disgoorg/disgo/discord"
 )
 
 func TestCommandBan(t *testing.T) {
@@ -45,20 +45,18 @@ func TestCommandBan(t *testing.T) {
 		t.Fatalf("Descrição incorreta do comando 'ban'. Esperado: %s, Encontrado: %s ", expectedDesc, commandFound.Definition.Description)
 	}
 
-	// Verifica o numero de opções (2)
+	// Verifica o numero de opções (3)
 	if len(commandFound.Definition.Options) != 3 {
 		t.Fatalf("Esperava três opções no comando 'ban', mas encontrou %d", len(commandFound.Definition.Options))
 	}
 
 	// Verifica a opção
-	opt1 := commandFound.Definition.Options[0]
+	opt1, ok := commandFound.Definition.Options[0].(discord.ApplicationCommandOptionUser)
+	if !ok {
+		t.Fatalf("Tipo de opção incorreto. Esperado: User, Encontrado %T", commandFound.Definition.Options[0])
+	}
 	if opt1.Name != "membro" {
 		t.Fatalf("Nome da opção incorreto. Esperado: 'membro', Encontrado: '%s'", opt1.Name)
-	}
-
-	// Verifica o tipo de opções
-	if opt1.Type != discordgo.ApplicationCommandOptionUser {
-		t.Fatalf("Tipo de opção incorreto. Esperado: User, Encontrado %d", opt1.Type)
 	}
 
 	// Verifica a obrigatoriedade
@@ -66,14 +64,12 @@ func TestCommandBan(t *testing.T) {
 		t.Fatalf("A opção 'membro' deve ser obrigatória. Esperado: true, Encontrado: %t", opt1.Required)
 	}
 
-	opt2 := commandFound.Definition.Options[1]
+	opt2, ok := commandFound.Definition.Options[1].(discord.ApplicationCommandOptionString)
+	if !ok {
+		t.Fatalf("Tipo de opção incorreto. Esperado: String, Encontrado %T", commandFound.Definition.Options[1])
+	}
 	if opt2.Name != "razao" {
 		t.Fatalf("Nome da opção incorreto. Esperado: 'razão', Encontrado: '%s'", opt2.Name)
-	}
-
-	// Verifica o tipo de opções
-	if opt2.Type != discordgo.ApplicationCommandOptionString {
-		t.Fatalf("Tipo de opção incorreto. Esperado: String, Encontrado %d", opt2.Type)
 	}
 
 	// Verifica a obrigatoriedade
@@ -81,9 +77,11 @@ func TestCommandBan(t *testing.T) {
 		t.Fatalf("A opção 'razão' deve ser obrigatória. Esperado: true, Encontrado: %t", opt2.Required)
 	}
 
-	opt3 := commandFound.Definition.Options[2]
-	if opt3.Name != "apagar" || opt3.Type != discordgo.ApplicationCommandOptionString || opt3.Required {
-		t.Fatalf("A opção 'apagar' deve ser uma String opcional, encontrado: %+v", opt3)
+	checkReasonOption(t, opt2, true)
+
+	opt3, ok := commandFound.Definition.Options[2].(discord.ApplicationCommandOptionString)
+	if !ok || opt3.Name != "apagar" || opt3.Required {
+		t.Fatalf("A opção 'apagar' deve ser uma String opcional, encontrado: %+v", commandFound.Definition.Options[2])
 	}
 
 	// Verifica se o Handler existe
@@ -107,32 +105,17 @@ func TestCommandBan(t *testing.T) {
 	}
 }
 
-// roundTripFunc permite intercetar os pedidos ao Discord sem usar a rede
-type roundTripFunc func(*http.Request) (*http.Response, error)
-
-func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
-
 // TestBanHandler verifica a razão, o tempo de mensagens a apagar e a resposta
 func TestBanHandler(t *testing.T) {
-	const success = "Membro foi banido com sucesso."
+	const success = "**alvo** foi banido com sucesso."
 	const invalid = "O membro não foi banido."
-
-	var handler func(*discordgo.Session, *discordgo.InteractionCreate)
-	for _, cmdConfig := range commands.ComandosLista {
-		if cmd := cmdConfig(&config.Config{}); cmd.Definition.Name == "ban" {
-			handler = cmd.Handler
-		}
-	}
-	if handler == nil {
-		t.Fatal("O comando 'ban' não foi encontrado.")
-	}
 
 	tests := []struct {
 		apagar   string // vazio: argumento não preenchido
 		wantBody string // vazio: não deve banir
 		wantMsg  string
 	}{
-		{"", `{"delete_message_seconds":0}`, success},
+		{"", `{}`, success},
 		{"30m", `{"delete_message_seconds":1800}`, success},
 		{"24h", `{"delete_message_seconds":86400}`, success},
 		{"7d", `{"delete_message_seconds":604800}`, success},
@@ -149,66 +132,49 @@ func TestBanHandler(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run("apagar="+tt.apagar, func(t *testing.T) {
-			s, err := discordgo.New("Bot teste")
-			if err != nil {
-				t.Fatal(err)
-			}
+			s := discordtest.New(t)
+			s.Respond(http.MethodPut, banPath, http.StatusNoContent, "")
 
-			banBody, reason, reply := "", "", ""
-			s.Client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
-				data := []byte{}
-				if r.Body != nil {
-					var err error
-					if data, err = io.ReadAll(r.Body); err != nil {
-						return nil, err
-					}
-				}
-
-				status, body := http.StatusOK, "{}"
-				switch {
-				case r.Method == http.MethodPut && strings.HasSuffix(r.URL.Path, "/guilds/guild/bans/alvo"):
-					banBody = string(data)
-					reason = r.Header.Get("X-Audit-Log-Reason")
-					status, body = http.StatusNoContent, ""
-				case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/users/alvo"):
-					body = `{"id":"alvo"}`
-				case r.Method == http.MethodPatch:
-					reply = string(data)
-				default:
-					t.Errorf("Pedido inesperado: %s %s", r.Method, r.URL.Path)
-				}
-				return &http.Response{StatusCode: status, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
-			})}
-
-			options := []*discordgo.ApplicationCommandInteractionDataOption{
-				{Name: "membro", Type: discordgo.ApplicationCommandOptionUser, Value: "alvo"},
-				{Name: "razao", Type: discordgo.ApplicationCommandOptionString, Value: "spam não"},
-			}
+			options := []option{userOption("membro", testTargetID), stringOption("razao", "spam não")}
 			if tt.apagar != "" {
-				options = append(options, &discordgo.ApplicationCommandInteractionDataOption{
-					Name: "apagar", Type: discordgo.ApplicationCommandOptionString, Value: tt.apagar,
-				})
+				options = append(options, stringOption("apagar", tt.apagar))
+			}
+			punish(t, s, defaultPeople, "ban", options...)
+
+			if tt.wantBody == "" {
+				checkRequests(t, s, "PATCH "+replyPath)
+			} else {
+				checkOrder(t, s, "GET "+guildPath, "PATCH "+replyPath, "PUT "+banPath, "PATCH "+replyPath)
+
+				ban, _ := s.Find(http.MethodPut, banPath)
+				if ban.Body != tt.wantBody {
+					t.Errorf("Pedido de ban incorreto. Esperado: %q, Encontrado: %q", tt.wantBody, ban.Body)
+				}
+				checkReason(t, s, http.MethodPut, banPath, "@moderador: spam não")
 			}
 
-			handler(s, &discordgo.InteractionCreate{Interaction: &discordgo.Interaction{
-				Type:    discordgo.InteractionApplicationCommand,
-				GuildID: "guild",
-				Member:  &discordgo.Member{User: &discordgo.User{ID: "moderador"}},
-				Data:    discordgo.ApplicationCommandInteractionData{Options: options},
-			}})
+			content := lastReply(t, s).text()
+			if !strings.Contains(content, tt.wantMsg) {
+				t.Errorf("Resposta incorreta. Esperado: %q, Encontrado: %q", tt.wantMsg, content)
+			}
+			if deleted := strings.Contains(content, "foram apagadas"); deleted != (tt.wantBody != "" && tt.apagar != "") {
+				t.Errorf("A resposta não corresponde às mensagens apagadas: %q", content)
+			}
+		})
+	}
+}
 
-			if banBody != tt.wantBody {
-				t.Errorf("Pedido de ban incorreto. Esperado: %q, Encontrado: %q", tt.wantBody, banBody)
-			}
-			if want := "spam%20n%C3%A3o"; tt.wantBody != "" && reason != want {
-				t.Errorf("Razão incorreta. Esperado: %q, Encontrado: %q", want, reason)
-			}
-			if !strings.Contains(reply, tt.wantMsg) {
-				t.Errorf("Resposta incorreta. Esperado: %q, Encontrado: %q", tt.wantMsg, reply)
-			}
-			if deleted := strings.Contains(reply, "foram apagadas"); deleted != (tt.wantBody != "" && tt.apagar != "") {
-				t.Errorf("A resposta não corresponde às mensagens apagadas: %q", reply)
-			}
+// TestBanRefused verifica os pedidos recusados antes da confirmação
+func TestBanRefused(t *testing.T) {
+	for _, tt := range []struct{ name, membro, razao, want string }{
+		{"próprio", testModID, "spam", "Não te podes banir a ti próprio."},
+		{"sem razão", testTargetID, "  ", "Não podes banir um membro sem razão."},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s := discordtest.New(t)
+			runCommand(t, s, moderationConfig(), "ban", userOption("membro", tt.membro), stringOption("razao", tt.razao))
+			checkRequests(t, s, "PATCH "+replyPath)
+			checkReply(t, s, commands.ColorWarning, tt.want)
 		})
 	}
 }
