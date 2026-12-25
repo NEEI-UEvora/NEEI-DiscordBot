@@ -6,7 +6,6 @@ import (
 	"NEEI-DiscordBot/internal/queue"
 	"context"
 	"fmt"
-	"strings"
 	"sync"
 	"time"
 
@@ -143,13 +142,6 @@ func buttonHandler(cfg *config.Config) func(e *events.ComponentInteractionCreate
 
 func handleButtonInteraction(e *events.ComponentInteractionCreate, cfg *config.Config) {
 	customID := e.Data.CustomID()
-
-	// Verifica se é um botão de navegação do comando links
-	if strings.HasPrefix(customID, "links_prev_") || strings.HasPrefix(customID, "links_next_") {
-		handleLinksNavigation(e, cfg)
-		return
-	}
-
 	handler, arg, ok := commands.FindComponent(customID)
 	if !ok {
 		log.Warn().Str("custom_id", customID).Msg("Interação de botão recebida com CustomID desconhecido. Ignorada.")
@@ -197,67 +189,4 @@ func startCooldownCleaner(ctx context.Context) {
 			}
 		}
 	}()
-}
-
-func handleLinksNavigation(e *events.ComponentInteractionCreate, cfg *config.Config) {
-	logger := log.With().Str("component", "linksNavigation").Str("user", e.User().Username).Logger()
-
-	customID := e.Data.CustomID()
-
-	// Extrai o índice atual do CustomID (ex: "links_next_0" -> 0)
-	var currentIndex int
-	var err error
-	if strings.HasPrefix(customID, "links_next_") {
-		_, err = fmt.Sscanf(customID, "links_next_%d", &currentIndex)
-		currentIndex++
-	} else {
-		_, err = fmt.Sscanf(customID, "links_prev_%d", &currentIndex)
-		currentIndex--
-	}
-	if err != nil {
-		logger.Error().Err(err).Str("customID", customID).Msg("CustomID de navegação inválido.")
-		commands.SendEphemeral(e, "❌ Erro ao navegar nos links.")
-		return
-	}
-
-	// Lê as mensagens do canal de links
-	messages, err := commands.ReadLinksChannel(e.Client(), cfg)
-	if err != nil {
-		logger.Error().Err(err).Msg("Erro ao ler o canal de links na navegação.")
-		commands.SendEphemeral(e, "❌ Erro ao ler o canal de links.")
-		return
-	}
-
-	sections := commands.ParseLinksFromMessages(messages)
-	orderedKeys := commands.GetOrderedSectionKeys(sections)
-
-	// O canal pode ter mudado desde que a mensagem com os botões foi enviada
-	if len(orderedKeys) == 0 {
-		logger.Warn().Msg("Nenhuma secção encontrada no canal de links.")
-		commands.SendEphemeral(e, "❌ Nenhuma secção encontrada. Verifica o canal de links.")
-		return
-	}
-
-	// Garante que o índice está dentro dos limites
-	if currentIndex < 0 {
-		currentIndex = 0
-	}
-	if currentIndex >= len(orderedKeys) {
-		currentIndex = len(orderedKeys) - 1
-	}
-
-	embed := commands.BuildLinksEmbed(sections, orderedKeys, currentIndex)
-	components := commands.BuildLinksComponents(orderedKeys, currentIndex)
-
-	// Atualiza a mensagem existente
-	err = e.UpdateMessage(discord.MessageUpdate{
-		Embeds:     &[]discord.Embed{embed},
-		Components: &components,
-	})
-	if err != nil {
-		logger.Error().Err(err).Msg("Erro ao atualizar embed de links.")
-		return
-	}
-
-	logger.Info().Int("index", currentIndex).Msg("Navegação de links executada com sucesso.")
 }

@@ -14,58 +14,30 @@ import (
 	"github.com/disgoorg/disgo/events"
 )
 
-func TestLinksNavigation(t *testing.T) {
-	tests := []struct {
-		customID, title string
-		index           int
-	}{
-		{"links_next_0", "Drives de Resumos", 1},
-		{"links_next_1", "Redes Sociais do NEEI", 2},
-		{"links_prev_1", "Links Úteis", 0},
-		// Fora dos limites fica na última ou na primeira secção
-		{"links_next_2", "Redes Sociais do NEEI", 2},
-		{"links_prev_0", "Links Úteis", 0},
+// TestLinksMenu verifica que o menu do /links chega ao seu handler
+func TestLinksMenu(t *testing.T) {
+	s := discordtest.New(t)
+	s.Respond("GET", "/channels/22/messages", 200, `[
+		{"id": "2", "channel_id": "22", "content": "SECCAO: drives-resumos\nDrive | https://exemplo.pt/drive"},
+		{"id": "3", "channel_id": "22", "content": "SECCAO: links-uteis\nSIIUE | https://exemplo.pt/siiue"}
+	]`)
+	buttonHandler(testConfig())(s.Component(t, interaction(3, `{"component_type": 3, "custom_id": "links", "values": ["drives-resumos"]}`)))
+
+	if res := body[response](t, s, "POST", callbackPath); res.Type != 6 {
+		t.Fatalf("Esperava que a escolha fosse confirmada, Encontrado: %+v", res)
 	}
-
-	for _, tt := range tests {
-		t.Run(tt.customID, func(t *testing.T) {
-			s := discordtest.New(t)
-			s.Respond("GET", "/channels/22/messages", 200, `[
-				{"id": "1", "channel_id": "22", "content": "SECCAO: redes-sociais\nInstagram | https://exemplo.pt/ig"},
-				{"id": "2", "channel_id": "22", "content": "SECCAO: drives-resumos\nDrive | https://exemplo.pt/drive"},
-				{"id": "3", "channel_id": "22", "content": "SECCAO: links-uteis\nSIIUE | https://exemplo.pt/siiue"}
-			]`)
-			buttonHandler(testConfig())(s.Component(t, button(tt.customID)))
-
-			res := body[response](t, s, "POST", callbackPath)
-			if res.Type != 7 || len(res.Data.Embeds) != 1 || res.Data.Embeds[0].Title != tt.title {
-				t.Fatalf("Esperava atualizar a mensagem para %q, Encontrado: %+v", tt.title, res)
-			}
-			if len(res.Data.Components) != 1 || len(res.Data.Components[0].Components) != 2 {
-				t.Fatalf("Esperava dois botões de navegação, Encontrado: %+v", res.Data.Components)
-			}
-			prev, next := res.Data.Components[0].Components[0], res.Data.Components[0].Components[1]
-			if prev.CustomID != fmt.Sprintf("links_prev_%d", tt.index) || prev.Disabled != (tt.index == 0) {
-				t.Fatalf("Botão anterior incorreto: %+v", prev)
-			}
-			if next.CustomID != fmt.Sprintf("links_next_%d", tt.index) || next.Disabled != (tt.index == 2) {
-				t.Fatalf("Botão seguinte incorreto: %+v", next)
-			}
-		})
+	m := body[message](t, s, "PATCH", originalPath)
+	if len(m.Embeds) != 1 || m.Embeds[0].Title != "Drives de Resumos" || !strings.Contains(m.text(), "https://exemplo.pt/drive") {
+		t.Fatalf("Esperava a secção escolhida, Encontrado: %+v", m)
 	}
 }
 
-// TestLinksNavigationEmpty verifica um botão antigo depois de o canal de links ficar sem secções
-func TestLinksNavigationEmpty(t *testing.T) {
+// TestOldLinksButtons verifica os botões das mensagens enviadas antes de existir o menu
+func TestOldLinksButtons(t *testing.T) {
 	for _, customID := range []string{"links_next_0", "links_prev_1"} {
 		s := discordtest.New(t)
-		s.Respond("GET", "/channels/22/messages", 200, `[]`)
 		buttonHandler(testConfig())(s.Component(t, button(customID)))
-
-		res := body[response](t, s, "POST", callbackPath)
-		if res.Type != 4 || res.Data.Flags != 64 || !strings.Contains(res.Data.Content, "Nenhuma secção encontrada") {
-			t.Fatalf("Esperava um aviso, Encontrado: %+v", res)
-		}
+		expectEphemeral(t, s, "Ação desconhecida.")
 	}
 }
 
