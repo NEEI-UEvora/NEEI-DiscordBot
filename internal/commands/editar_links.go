@@ -3,9 +3,12 @@ package commands
 import (
 	"NEEI-DiscordBot/internal/config"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf16"
@@ -19,7 +22,7 @@ import (
 )
 
 const (
-	editLinksModalID = "editar-links" // o argumento é a chave da secção
+	editLinksModalID = "editar-links" // o argumento é a chave da secção e o resumo dos links, separados por ":"
 	editLinksInputID = "links"
 
 	// maxMessageContent é o limite do Discord para o texto de uma mensagem
@@ -48,6 +51,15 @@ func init() {
 		}
 	})
 	AddModal(editLinksModalID, submitLinks)
+}
+
+// linksMutex impede que dois formulários enviados ao mesmo tempo passem os dois na verificação das mudanças
+var linksMutex sync.Mutex
+
+// linksHash resume os links de uma secção, para saber se mudaram enquanto o formulário esteve aberto
+func linksHash(links string) string {
+	sum := sha256.Sum256([]byte(links))
+	return hex.EncodeToString(sum[:8])
 }
 
 // textLength conta os caracteres como as apps do Discord, em que um emoji pode valer dois
@@ -98,7 +110,7 @@ func makeEditLinksHandler(cfg *config.Config) func(*events.ApplicationCommandInt
 		label.Description = "Um por linha, no formato: Nome | https://exemplo.pt"
 
 		err := e.Modal(discord.ModalCreate{
-			CustomID:   editLinksModalID + ":" + key,
+			CustomID:   editLinksModalID + ":" + key + ":" + linksHash(current),
 			Title:      "Editar " + section.Title,
 			Components: []discord.LayoutComponent{label},
 		})
@@ -109,7 +121,7 @@ func makeEditLinksHandler(cfg *config.Config) func(*events.ApplicationCommandInt
 }
 
 // submitLinks valida o formulário e guarda os links no canal de links
-func submitLinks(e *events.ModalSubmitInteractionCreate, cfg *config.Config, key string) {
+func submitLinks(e *events.ModalSubmitInteractionCreate, cfg *config.Config, arg string) {
 	// A pessoa pode ter perdido o cargo com o formulário aberto
 	if !HasRole(e.Member(), linksManagerRoles(cfg)) {
 		SendEphemeral(e, "Acesso restrito aos cargos autorizados.")
@@ -119,40 +131,52 @@ func submitLinks(e *events.ModalSubmitInteractionCreate, cfg *config.Config, key
 		return
 	}
 
+	key, hash, _ := strings.Cut(arg, ":")
 	logger := log.With().Str("command", "editar-links").Str("user", e.User().Username).Str("seccao", key).Logger()
 	text := e.Data.Text(editLinksInputID)
 
 	section, ok := FindSection(key)
 	if !ok {
-		ReplyError(e, "Essa secção já não existe."+submittedText(text))
+		ReplyError(e, "Essa secção já não existe."+SubmittedText(text))
 		return
 	}
 
 	links, problems := parseLinksForm(text)
 	if len(problems) > 0 {
-		ReplyWarning(e, "Nada foi guardado, porque há linhas por corrigir:\n"+strings.Join(problems, "\n")+submittedText(text))
+		ReplyWarning(e, "Nada foi guardado, porque há linhas por corrigir:\n"+strings.Join(problems, "\n")+SubmittedText(text))
 		return
 	}
 
 	// Acrescentar os espaços à volta do "|" pode fazer com que o texto passe o limite do formulário
 	content := sectionHeader(key) + "\n" + formatLinks(links)
 	if excess := textLength(content) - maxMessageContent; excess > 0 {
-		ReplyWarning(e, fmt.Sprintf("Nada foi guardado, porque os links não cabem numa mensagem. Retira pelo menos %d caracteres.", excess)+submittedText(text))
+		ReplyWarning(e, fmt.Sprintf("Nada foi guardado, porque os links não cabem numa mensagem. Retira pelo menos %d caracteres.", excess)+SubmittedText(text))
 		return
 	}
 
+	linksMutex.Lock()
+	defer linksMutex.Unlock()
+
 	sections, problem := readSections(e.Client(), cfg)
 	if problem != "" {
-		ReplyError(e, "Nada foi guardado. "+problem+submittedText(text))
+		ReplyError(e, "Nada foi guardado. "+problem+SubmittedText(text))
 		return
 	}
 
 	current := sections[key]
 	channelID := snowflake.MustParse(cfg.LinksChannelID) // já validado pelo readSections
+	if formatted := formatLinks(current.Links); linksHash(formatted) != hash {
+		logger.Info().Msg("A secção mudou enquanto o formulário esteve aberto.")
+		replyWithText(e, ColorWarning,
+			"Nada foi guardado, porque esta secção mudou desde que abriste o formulário.\n\n"+currentLinks(e, channelID, current, formatted)+
+				"\n\nUsa o `/editar-links` outra vez e junta as tuas alterações.",
+			"O teu texto, para copiares", text)
+		return
+	}
 	messageID, err := saveLinks(e.Client(), channelID, current, content)
 	if err != nil {
 		logger.Error().Err(err).Msg("Erro ao guardar os links.")
-		ReplyError(e, fmt.Sprintf("Nada foi guardado. Verifica se o bot pode enviar mensagens em <#%s>.", channelID)+submittedText(text))
+		ReplyError(e, fmt.Sprintf("Nada foi guardado. Verifica se o bot pode enviar mensagens em <#%s>.", channelID)+SubmittedText(text))
 		return
 	}
 
@@ -162,6 +186,18 @@ func submitLinks(e *events.ModalSubmitInteractionCreate, cfg *config.Config, key
 	}
 	logger.Info().Str("mensagem", messageID.String()).Int("links", len(links)).Msg("Links guardados com sucesso.")
 	ReplySuccess(e, result+"\n\nAs cópias já publicadas nos canais só mudam quando usares `/publicar-links`.")
+}
+
+// currentLinks explica como está a secção agora
+func currentLinks(e Interaction, channelID snowflake.ID, current LinkSection, links string) string {
+	if len(current.Links) == 0 {
+		return "Agora não tem nenhum link."
+	}
+	url := linksMessageURL(e, channelID, current.MessageID)
+	if textLength(links) > maxMessageContent {
+		return "Agora tem mais links do que cabem aqui. [Ver mensagem](" + url + ")"
+	}
+	return "Está assim agora ([ver mensagem](" + url + ")):\n" + codeBlock(links)
 }
 
 // saveLinks escreve a secção no canal de links. A mensagem atual só pode ser editada se for do bot. Se não
@@ -251,10 +287,4 @@ func parseLinkLine(line string) (link LinkItem, problem string) {
 		return link, "o endereço tem de ser completo e começar por `https://` ou `http://`."
 	}
 	return link, ""
-}
-
-// submittedText devolve o texto do formulário num bloco de código, para a pessoa o copiar e não o perder
-func submittedText(text string) string {
-	// Três acentos graves no texto fechavam o bloco antes do fim
-	return "\n\nO teu texto, para copiares e tentares de novo:\n```\n" + strings.ReplaceAll(text, "```", "'''") + "\n```"
 }

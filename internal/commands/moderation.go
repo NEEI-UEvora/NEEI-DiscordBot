@@ -201,25 +201,26 @@ func (c Case) log(client *bot.Client, cfg *config.Config, title string, color in
 		fields = append(fields, discord.EmbedField{Name: "Razão", Value: c.Reason})
 	}
 	now := time.Now()
-	_ = SendLog(client, cfg.LogChannelID, discord.MessageCreate{
+	_, _ = SendLog(client, cfg.LogChannelID, discord.MessageCreate{
 		Embeds: []discord.Embed{{Title: title, Color: color, Fields: fields, Timestamp: &now}},
 	})
 }
 
-// SendLog publica uma mensagem num canal da equipa, sem mencionar ninguém. Sem canal configurado, não faz nada.
-func SendLog(client *bot.Client, channel string, message discord.MessageCreate) error {
+// SendLog publica uma mensagem num canal da equipa, sem mencionar ninguém. Sem canal configurado, não faz nada
+// e devolve nil.
+func SendLog(client *bot.Client, channel string, message discord.MessageCreate) (sent *discord.Message, err error) {
 	if channel == "" {
-		return nil
+		return nil, nil
 	}
 	channelID, err := snowflake.Parse(channel)
 	if err == nil {
 		message.AllowedMentions = &discord.AllowedMentions{
 			Parse: []discord.AllowedMentionType{}, Roles: []snowflake.ID{}, Users: []snowflake.ID{},
 		}
-		_, err = client.Rest.CreateMessage(channelID, message)
+		sent, err = client.Rest.CreateMessage(channelID, message)
 	}
 	if err != nil {
 		log.Error().Err(err).Str("channel", channel).Msg("Erro ao publicar no canal de registo.")
 	}
-	return err
+	return sent, err
 }

@@ -104,10 +104,11 @@ func TestPublishLinksHandler(t *testing.T) {
 	const destPath = "/channels/" + testDestID + "/messages"
 	const messageURL = "https://discord.com/channels/" + testGuildID + "/" + testDestID + "/"
 
-	const byBot = `{"id": "2", "author": {"id": "` + testAppID + `"}, "embeds": [{"title": "Links Úteis"}]}`
-	const byBotOlder = `{"id": "1", "author": {"id": "` + testAppID + `"}, "embeds": [{"title": "Links Úteis"}]}`
+	const byBot = `{"id": "2", "author": {"id": "` + testAppID + `"}, "embeds": [{"title": "Links Úteis", "description": "Links gerais úteis para o teu percurso académico na Universidade de Évora ao lado do NEEI-UÉ.\n\n[Antigo](https://y)"}]}`
+	const byBotOlder = `{"id": "1", "author": {"id": "` + testAppID + `"}, "embeds": [{"title": "Links Úteis", "description": "Links gerais úteis para o teu percurso académico na Universidade de Évora ao lado do NEEI-UÉ.\n\n[Antigo](https://y)"}]}`
 	const byPerson = `{"id": "3", "author": {"id": "` + testModID + `"}, "embeds": [{"title": "Links Úteis"}]}`
 	const otherSection = `{"id": "4", "author": {"id": "` + testAppID + `"}, "embeds": [{"title": "Drives de Resumos"}]}`
+	const announcement = `{"id": "6", "author": {"id": "` + testAppID + `"}, "embeds": [{"title": "Links Úteis", "description": "Anúncio do /echo"}]}`
 	const plain = `{"id": "5", "author": {"id": "` + testAppID + `"}, "content": "Links Úteis"}`
 
 	tests := []struct {
@@ -122,9 +123,9 @@ func TestPublishLinksHandler(t *testing.T) {
 	}{
 		{"canal vazio", "links-uteis", "[]", 200, 200, []string{"GET " + destPath, "POST " + destPath},
 			commands.ColorSuccess, "Secção **Links Úteis** publicada em <#" + testDestID + ">. [Ver mensagem](" + messageURL + "77)"},
-		{"sem uma cópia do bot", "links-uteis", "[" + plain + "," + otherSection + "," + byPerson + "]", 200, 200, []string{"GET " + destPath, "POST " + destPath},
+		{"sem uma cópia do bot", "links-uteis", "[" + plain + "," + announcement + "," + otherSection + "," + byPerson + "]", 200, 200, []string{"GET " + destPath, "POST " + destPath},
 			commands.ColorSuccess, "publicada em"},
-		{"já publicada", "links-uteis", "[" + byPerson + "," + otherSection + "," + byBot + "," + byBotOlder + "]", 200, 200, []string{"GET " + destPath, "PATCH " + destPath + "/2"},
+		{"já publicada", "links-uteis", "[" + byPerson + "," + announcement + "," + otherSection + "," + byBot + "," + byBotOlder + "]", 200, 200, []string{"GET " + destPath, "PATCH " + destPath + "/2"},
 			commands.ColorSuccess, "Secção **Links Úteis** atualizada em <#" + testDestID + ">. [Ver mensagem](" + messageURL + "2)"},
 		{"secção em falta", "genericos", "[]", 200, 200, nil,
 			commands.ColorWarning, "Secção `genericos` não encontrada."},

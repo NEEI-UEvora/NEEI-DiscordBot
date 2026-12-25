@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -84,7 +85,7 @@ func TestEditLinksForm(t *testing.T) {
 				}
 				return
 			}
-			if res.Type != 9 || res.Data.CustomID != "editar-links:links-uteis" || res.Data.Title != "Editar Links Úteis" || len(res.Data.Components) != 1 {
+			if res.Type != 9 || res.Data.CustomID != "editar-links:links-uteis:"+linksHash(tt.wantValue) || res.Data.Title != "Editar Links Úteis" || len(res.Data.Components) != 1 {
 				t.Fatalf("Formulário incorreto: %+v", res)
 			}
 			input := res.Data.Components[0].Component
@@ -135,18 +136,19 @@ func TestSubmitLinks(t *testing.T) {
 	tests := []struct {
 		name       string
 		messages   []string
+		original   string // links da secção quando o formulário abriu
 		wantSave   string
 		wantID     string
 		wantNotice bool
 	}{
-		{"canal vazio", nil, "POST " + editLinksPath, "77", false},
-		{"mensagem do bot", []string{linksMessage("8", testAppID, old)}, "PATCH " + editLinksPath + "/8", "8", false},
-		{"mensagem de uma pessoa", []string{linksMessage("8", testModID, old)}, "POST " + editLinksPath, "77", true},
-		{"pessoa depois do bot", []string{linksMessage("9", testModID, old), linksMessage("8", testAppID, old)}, "POST " + editLinksPath, "77", true},
-		{"bot depois da pessoa", []string{linksMessage("8", testAppID, old), linksMessage("7", testModID, old)}, "PATCH " + editLinksPath + "/8", "8", false},
-		{"outra secção do bot", []string{linksMessage("8", testAppID, "SECCAO: links-uteis\nA | https://a")}, "POST " + editLinksPath, "77", false},
+		{"canal vazio", nil, "", "POST " + editLinksPath, "77", false},
+		{"mensagem do bot", []string{linksMessage("8", testAppID, old)}, "Antigo | https://x", "PATCH " + editLinksPath + "/8", "8", false},
+		{"mensagem de uma pessoa", []string{linksMessage("8", testModID, old)}, "Antigo | https://x", "POST " + editLinksPath, "77", true},
+		{"pessoa depois do bot", []string{linksMessage("9", testModID, old), linksMessage("8", testAppID, old)}, "Antigo | https://x", "POST " + editLinksPath, "77", true},
+		{"bot depois da pessoa", []string{linksMessage("8", testAppID, old), linksMessage("7", testModID, old)}, "Antigo | https://x", "PATCH " + editLinksPath + "/8", "8", false},
+		{"outra secção do bot", []string{linksMessage("8", testAppID, "SECCAO: links-uteis\nA | https://a")}, "", "POST " + editLinksPath, "77", false},
 		// O bot ignora mensagens sem links, por isso a que conta é a anterior
-		{"pessoa sem links depois do bot", []string{linksMessage("9", testModID, "SECCAO: genericos\nolá"), linksMessage("8", testAppID, old)}, "PATCH " + editLinksPath + "/8", "8", false},
+		{"pessoa sem links depois do bot", []string{linksMessage("9", testModID, "SECCAO: genericos\nolá"), linksMessage("8", testAppID, old)}, "Antigo | https://x", "PATCH " + editLinksPath + "/8", "8", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -154,7 +156,7 @@ func TestSubmitLinks(t *testing.T) {
 			s.Respond(http.MethodGet, editLinksPath, http.StatusOK, "["+strings.Join(tt.messages, ",")+"]")
 			s.Respond(http.MethodPost, editLinksPath, http.StatusOK, `{"id": "77"}`)
 
-			submitLinksForm(t, s, editLinksConfig, roleBoard, "genericos", "\n Um|https://a.pt/x?y=1#z \r\n\r\nC++ (avançado) @everyone | http://b.pt\n")
+			submitLinksForm(t, s, editLinksConfig, roleBoard, "genericos", tt.original, "\n Um|https://a.pt/x?y=1#z \r\n\r\nC++ (avançado) @everyone | http://b.pt\n")
 			checkRequests(t, s, "POST "+linksCallbackPath, "GET "+editLinksPath, tt.wantSave, "PATCH "+replyPath)
 			if res := readCallback(t, s); res.Type != 5 || res.Data.Flags != 64 {
 				t.Errorf("Esperava uma resposta deferida e ephemeral, Encontrado: %+v", res)
@@ -223,7 +225,7 @@ func TestSubmitLinksInvalid(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s := discordtest.New(t)
-			submitLinksForm(t, s, editLinksConfig, roleBoard, "genericos", tt.text)
+			submitLinksForm(t, s, editLinksConfig, roleBoard, "genericos", "", tt.text)
 			checkRequests(t, s, "POST "+linksCallbackPath, "PATCH "+replyPath)
 			checkReply(t, s, commands.ColorWarning, append(tt.want, "Nada foi guardado", "```\n"+tt.text+"\n```")...)
 			if strings.Contains(reply(t, s).text(), "Linha 11:") {
@@ -236,7 +238,7 @@ func TestSubmitLinksInvalid(t *testing.T) {
 // TestSubmitLinksCodeBlock verifica que o texto não consegue sair do bloco de código
 func TestSubmitLinksCodeBlock(t *testing.T) {
 	s := discordtest.New(t)
-	submitLinksForm(t, s, editLinksConfig, roleBoard, "genericos", "a ``` b")
+	submitLinksForm(t, s, editLinksConfig, roleBoard, "genericos", "", "a ``` b")
 	if text := reply(t, s).text(); strings.Count(text, "```") != 2 {
 		t.Errorf("O bloco de código fecha antes do fim: %q", text)
 	}
@@ -248,7 +250,7 @@ func TestSubmitLinksTooLong(t *testing.T) {
 	text := "a|https://" + strings.Repeat("x", limit-len("a|https://"))
 
 	s := discordtest.New(t)
-	submitLinksForm(t, s, editLinksConfig, roleBoard, "genericos", text)
+	submitLinksForm(t, s, editLinksConfig, roleBoard, "genericos", "", text)
 	checkRequests(t, s, "POST "+linksCallbackPath, "PATCH "+replyPath)
 	checkReply(t, s, commands.ColorWarning, "Retira pelo menos 2 caracteres.", text)
 }
@@ -273,7 +275,11 @@ func TestSubmitLinksFailures(t *testing.T) {
 			s := discordtest.New(t)
 			s.Respond(http.MethodGet, editLinksPath, http.StatusOK, tt.history)
 			s.Respond(tt.method, tt.path, http.StatusForbidden, forbidden)
-			submitLinksForm(t, s, editLinksConfig, roleBoard, "genericos", text)
+			original := ""
+			if tt.name == "editar" {
+				original = "Antigo | https://x"
+			}
+			submitLinksForm(t, s, editLinksConfig, roleBoard, "genericos", original, text)
 			checkReply(t, s, commands.ColorError, "Nada foi guardado", tt.want, "```\n"+text+"\n```")
 		})
 	}
@@ -282,14 +288,74 @@ func TestSubmitLinksFailures(t *testing.T) {
 // TestSubmitLinksRefused verifica quem perdeu o cargo com o formulário aberto e uma secção que já não existe
 func TestSubmitLinksRefused(t *testing.T) {
 	s := discordtest.New(t)
-	submitLinksForm(t, s, editLinksConfig, roleMember, "genericos", "Um | https://a")
+	submitLinksForm(t, s, editLinksConfig, roleMember, "genericos", "", "Um | https://a")
 	checkRequests(t, s, "POST "+linksCallbackPath)
 	if res := readCallback(t, s); res.Type != 4 || res.Data.Flags != 64 || res.Data.Content != "Acesso restrito aos cargos autorizados." {
 		t.Errorf("Esperava uma recusa, Encontrado: %+v", res)
 	}
 
 	s = discordtest.New(t)
-	submitLinksForm(t, s, editLinksConfig, roleBoard, "outra", "Um | https://a")
+	submitLinksForm(t, s, editLinksConfig, roleBoard, "outra", "", "Um | https://a")
 	checkRequests(t, s, "POST "+linksCallbackPath, "PATCH "+replyPath)
 	checkReply(t, s, commands.ColorError, "já não existe", "Um | https://a")
+}
+
+// TestSubmitLinksChanged verifica que as mudanças de outra pessoa não são apagadas
+func TestSubmitLinksChanged(t *testing.T) {
+	const limit = 2000 - len("SECCAO: genericos\n")
+	longest := "a | https://" + strings.Repeat("x", limit-len("a | https://"))
+	const url = "https://discord.com/channels/" + testGuildID + "/" + testLinksID + "/8"
+
+	for _, tt := range []struct {
+		name, now, text string
+		want            []string
+	}{
+		{"mudou", "Novo | https://n", "Um | https://a", []string{"Está assim agora", url, "```\nNovo | https://n\n```"}},
+		{"foi apagada", "", "Um | https://a", []string{"Agora não tem nenhum link."}},
+		{"textos no limite", longest, longest, []string{longest}},
+		{"não cabe na resposta", longest + "\n" + longest, longest, []string{"mais links do que cabem aqui", url}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s := discordtest.New(t)
+			s.Respond(http.MethodGet, editLinksPath, http.StatusOK, "["+linksMessage("8", testAppID, "SECCAO: genericos\n"+tt.now)+"]")
+			submitLinksForm(t, s, editLinksConfig, roleBoard, "genericos", "Antigo | https://x", tt.text)
+
+			// Nada pode ser guardado
+			checkRequests(t, s, "POST "+linksCallbackPath, "GET "+editLinksPath, "PATCH "+replyPath)
+			m := reply(t, s)
+			for _, part := range append(tt.want, "Nada foi guardado") {
+				if !strings.Contains(m.text(), part) {
+					t.Errorf("Falta %q em: %q", part, m.text())
+				}
+			}
+			checkReturnedText(t, m, "O teu texto, para copiares", tt.text)
+		})
+	}
+}
+
+// TestSubmitLinksConcurrent verifica que dois formulários enviados ao mesmo tempo não se apagam um ao outro
+func TestSubmitLinksConcurrent(t *testing.T) {
+	s := discordtest.New(t)
+	s.Respond(http.MethodGet, editLinksPath, http.StatusOK, "["+linksMessage("8", testAppID, "SECCAO: genericos\nA | https://a")+"]")
+	s.After(http.MethodPatch, editLinksPath+"/8", func() {
+		s.Respond(http.MethodGet, editLinksPath, http.StatusOK, "["+linksMessage("8", testAppID, "SECCAO: genericos\nB | https://b")+"]")
+	})
+
+	var group sync.WaitGroup
+	for range 4 {
+		group.Go(func() {
+			submitLinksForm(t, s, editLinksConfig, roleBoard, "genericos", "A | https://a", "B | https://b")
+		})
+	}
+	group.Wait()
+
+	saved := 0
+	for _, r := range s.Requests() {
+		if r.Method == http.MethodPatch && r.Path == editLinksPath+"/8" {
+			saved++
+		}
+	}
+	if saved != 1 {
+		t.Errorf("Só um dos formulários devia ser guardado, foram %d.", saved)
+	}
 }

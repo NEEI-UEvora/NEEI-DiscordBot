@@ -11,6 +11,7 @@ import (
 	"github.com/disgoorg/disgo/bot"
 	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/events"
+	"github.com/disgoorg/disgo/rest"
 	"github.com/disgoorg/omit"
 	"github.com/disgoorg/snowflake/v2"
 	"github.com/rs/zerolog/log"
@@ -64,6 +65,9 @@ type ticketForm struct {
 	description string
 }
 
+// failure devolve a mensagem com a descrição, para a pessoa não ter de a escrever outra vez
+func (f ticketForm) failure(msg string) string { return msg + commands.SubmittedText(f.description) }
+
 // submitTicket abre o ticket com a descrição do formulário
 func submitTicket(e *events.ModalSubmitInteractionCreate, cfg *config.Config, _ string) {
 	if err := commands.DeferResponse(e, true); err != nil {
@@ -76,9 +80,13 @@ func submitTicket(e *events.ModalSubmitInteractionCreate, cfg *config.Config, _ 
 	}
 
 	channel, err := e.Client().Rest.GetChannel(e.Channel().ID())
+	// Num tópico, o ParentID é o canal onde ele está, e a categoria é a desse canal
+	if thread, ok := channel.(discord.GuildThread); ok && err == nil {
+		channel, err = e.Client().Rest.GetChannel(*thread.ParentID())
+	}
 	if err != nil {
 		log.Error().Err(err).Msg("Erro ao obter canal para ticket.")
-		commands.ReplyError(e, "Erro interno do bot.")
+		commands.ReplyError(e, ticket.failure("Erro interno do bot."))
 		return
 	}
 
@@ -105,36 +113,43 @@ func createTicket(e *events.ModalSubmitInteractionCreate, ticket ticketForm, cat
 	exists, err := ticketExists(client, guildID, categoryID, e.User())
 	if err != nil {
 		log.Error().Err(err).Str("component", "createTicket").Msg("Erro ao verificar existência de ticket.")
-		commands.ReplyError(e, "Erro interno do bot, tenta novamente mais tarde.")
+		commands.ReplyError(e, ticket.failure("Erro interno do bot, tenta novamente mais tarde."))
 		return
 	}
 
 	if exists {
 		log.Info().Str("user", userName).Msg("Utilizador tentou criar um ticket, mas já existe um aberto.")
-		commands.ReplyWarning(e, "Já tens um ticket aberto. Por favor fecha o ticket atual antes de abrir um novo.")
+		commands.ReplyWarning(e, ticket.failure("Já tens um ticket aberto. Por favor fecha o ticket atual antes de abrir um novo."))
 		return
 	}
 
 	access, notified, err := ticketRoles(cfg)
 	if err != nil {
 		log.Error().Err(err).Str("component", "createTicket").Msg("Erro ao ler os cargos dos tickets.")
-		commands.ReplyError(e, "Ocorreu um erro ao criar o ticket. Por favor tenta novamente mais tarde.")
+		commands.ReplyError(e, ticket.failure("Ocorreu um erro ao criar o ticket. Por favor tenta novamente mais tarde."))
 		return
 	}
 
+	overwrites := ticketOverwrites(guildID, client.ApplicationID, e.User().ID, access)
 	newChannel := discord.GuildTextChannelCreate{
 		Name:                 "ticket-" + userName,
 		Topic:                ticketTopic(e.User().ID),
-		PermissionOverwrites: ticketOverwrites(guildID, client.ApplicationID, e.User().ID, access),
+		PermissionOverwrites: overwrites,
 	}
 	if categoryID != nil {
 		newChannel.ParentID = *categoryID
 	}
 
 	channel, err := client.Rest.CreateGuildChannel(guildID, newChannel)
+	if rest.IsJSONErrorCode(err, rest.JSONErrorCodeLackPermissionsToPerformAction) {
+		// O Discord só deixa negar permissões que o bot tem
+		log.Warn().Msg("O bot não tem permissão para criar tópicos, por isso não os consegue impedir nos tickets.")
+		overwrites[0] = discord.RolePermissionOverwrite{RoleID: guildID, Deny: discord.PermissionViewChannel}
+		channel, err = client.Rest.CreateGuildChannel(guildID, newChannel)
+	}
 	if err != nil {
 		log.Error().Err(err).Str("component", "createTicket").Msg("Erro ao criar canal de ticket.")
-		commands.ReplyError(e, "Ocorreu um erro ao criar o ticket. Por favor tenta novamente mais tarde.")
+		commands.ReplyError(e, ticket.failure("Ocorreu um erro ao criar o ticket. Por favor tenta novamente mais tarde."))
 		return
 	}
 
@@ -142,8 +157,7 @@ func createTicket(e *events.ModalSubmitInteractionCreate, ticket ticketForm, cat
 
 	if err := initTicketMessage(client, ticket, channel.ID(), e.User().ID, notified); err != nil {
 		log.Error().Err(err).Str("channel", channel.ID().String()).Msg("Erro ao enviar mensagem inicial do ticket.")
-		// Devolvemos a descrição, para a pessoa não ter de a escrever outra vez
-		commands.ReplyWarning(e, "O canal "+channel.Mention()+" foi criado, mas não consegui publicar lá o teu pedido nem avisar a equipa. Copia a tua descrição para lá:\n\n"+ticket.description)
+		commands.ReplyWarning(e, ticket.failure("O canal "+channel.Mention()+" foi criado, mas não consegui publicar lá o teu pedido nem avisar a equipa. Copia o teu texto para lá."))
 		return
 	}
 	commands.ReplySuccess(e, "Ticket criado com sucesso! Dirige-te ao canal "+channel.Mention()+".")
@@ -184,8 +198,8 @@ func ticketRoles(cfg *config.Config) (access, notified []snowflake.ID, err error
 // ticketOverwrites esconde o ticket de toda a gente, exceto do bot, de quem o abriu e dos cargos que o tratam
 func ticketOverwrites(guildID, botID, userID snowflake.ID, roles []snowflake.ID) []discord.PermissionOverwrite {
 	overwrites := []discord.PermissionOverwrite{
-		// O cargo everyone tem o ID do servidor
-		discord.RolePermissionOverwrite{RoleID: guildID, Deny: discord.PermissionViewChannel},
+		// O cargo everyone tem o ID do servidor. O que fosse escrito num tópico não era copiado ao fechar o ticket
+		discord.RolePermissionOverwrite{RoleID: guildID, Deny: discord.PermissionViewChannel | discord.PermissionCreatePublicThreads | discord.PermissionCreatePrivateThreads},
 		// Sem isto, o bot só consegue escrever no ticket se for administrador
 		discord.MemberPermissionOverwrite{UserID: botID, Allow: ticketPermissions},
 		discord.MemberPermissionOverwrite{UserID: userID, Allow: ticketPermissions},

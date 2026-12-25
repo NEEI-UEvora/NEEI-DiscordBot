@@ -9,7 +9,7 @@ Bot do servidor de Discord do Núcleo de Estudantes de Engenharia Informática d
 | Comando | O que faz | Quem pode usar |
 |---------|-----------|----------------|
 | `/links` | Mostra os links úteis do NEEI, com um menu para escolher a secção | Toda a gente |
-| `/publicar-links` | Publica uma secção de links num canal, ou atualiza a que o bot já lá publicou | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_DEPTEC` |
+| `/publicar-links` | Publica uma secção de links num canal, ou atualiza a que o bot já lá publicou, se estiver nas últimas 50 mensagens | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_DEPTEC` |
 | `/editar-links` | Abre um formulário para mudar os links de uma secção | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_DEPTEC` |
 | `/timeout` | Silencia um membro durante o tempo indicado (`20s`, `15m`, `1h`, `7d`), até 28 dias | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_DEPTEC`, `ROLE_DEPAPE` |
 | `/retirar-timeout` | Retira o silêncio de um membro antes do fim | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_DEPTEC`, `ROLE_DEPAPE` |
@@ -21,7 +21,7 @@ Bot do servidor de Discord do Núcleo de Estudantes de Engenharia Informática d
 
 Os nomes na última coluna são as variáveis onde se guarda o ID de cada cargo. Basta ter um dos cargos indicados.
 
-O `/timeout`, o `/kick` e o `/ban` só funcionam com membros cujo cargo mais alto esteja abaixo do teu. O cargo do bot também tem de estar acima do deles.
+O `/timeout`, o `/retirar-timeout`, o `/kick` e o `/ban` só funcionam com membros cujo cargo mais alto esteja abaixo do teu. O cargo do bot também tem de estar acima do deles.
 
 ### Registo da moderação
 
@@ -29,9 +29,9 @@ O bot avisa por mensagem privada quem é silenciado, expulso ou banido, com a ra
 
 ### Tickets
 
-Quem carrega em **Criar Ticket** escolhe o assunto, descreve o problema e o bot abre um canal privado. Esse canal só é visível para quem pediu ajuda, para os cargos `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_APE` e `ROLE_VICE_PRESI_APE` e para os administradores do servidor. Cada pessoa pode ter um ticket aberto de cada vez. O botão **Fechar Ticket** pede confirmação e apaga o canal e as mensagens.
+Quem carrega em **Criar Ticket** escolhe o assunto, descreve o problema e o bot abre um canal privado. Esse canal só é visível para quem pediu ajuda, para os cargos `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_APE` e `ROLE_VICE_PRESI_APE` e para os administradores do servidor. Cada pessoa pode ter um ticket aberto por categoria de canais. O botão **Fechar Ticket** pede confirmação e apaga o canal e as mensagens.
 
-Com `TICKET_LOG_CHANNEL_ID` preenchido, o bot guarda nesse canal uma cópia do ticket em texto antes de o apagar. Os tickets podem ter dados pessoais, por isso decide primeiro quem pode ver o canal e durante quanto tempo guardam as cópias.
+Com `TICKET_LOG_CHANNEL_ID` preenchido, o bot guarda nesse canal uma cópia do ticket antes de o apagar, com a conversa em texto e os ficheiros enviados. Só são copiadas as 1000 mensagens mais recentes. Se não conseguir copiar algum ficheiro, por exemplo por ter mais de 20 MiB, o bot diz qual é e só fecha o ticket se confirmares. Os tickets podem ter dados pessoais, por isso decide primeiro quem pode ver o canal e durante quanto tempo guardam as cópias.
 
 ### Canal proibido
 
@@ -56,6 +56,7 @@ O bot precisa destas permissões no servidor:
 |-----------|----------------|
 | Ver canais, enviar mensagens, inserir links, anexar ficheiros e ler o histórico | Comandos, links, tickets e registos |
 | Gerir canais | Criar e fechar tickets |
+| Criar tópicos públicos e privados | Impedir tópicos nos tickets, porque o que lá fosse escrito não era copiado |
 | Gerir mensagens, em todos os canais | Apagar o que enviou quem escreve no canal proibido |
 | Mencionar `@everyone`, `@here` e todos os cargos | Avisar a equipa quando abre um ticket |
 | Expulsar membros, banir membros e silenciar membros | `/kick`, `/ban`, `/timeout`, `/retirar-timeout` e canal proibido |

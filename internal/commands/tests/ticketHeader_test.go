@@ -110,7 +110,7 @@ func TestTicketHeaderSubmit(t *testing.T) {
 		wantMsg string
 	}{
 		{"sucesso", http.StatusOK, "Header criado com sucesso!"},
-		{"recusado pelo Discord", http.StatusForbidden, "❌ Erro ao criar o header."},
+		{"recusado pelo Discord", http.StatusForbidden, "❌ Erro ao criar o header. Verifica se o bot pode enviar mensagens neste canal. O teu texto está em baixo, para o copiares."},
 	}
 
 	for _, tt := range tests {
@@ -142,6 +142,53 @@ func TestTicketHeaderSubmit(t *testing.T) {
 	t.Run("sem o cargo", func(t *testing.T) {
 		s := discordtest.New(t)
 		submitModal(t, s, cfg, roleMember, "ticketHeaderModal", textField("title", "Apoio"), textField("text", "Fala connosco"))
-		checkRefused(t, s)
+		checkRequests(t, s, "POST "+callbackPath, "PATCH "+replyPath)
+		if m := reply(t, s); !strings.HasPrefix(m.text(), "Acesso restrito aos cargos autorizados.") {
+			t.Errorf("Resposta incorreta: %+v", m)
+		}
+		checkReturnedText(t, reply(t, s), "Apoio", "Fala connosco")
 	})
+
+	t.Run("devolve o texto mais longo", func(t *testing.T) {
+		title, text := strings.Repeat("t", 256), strings.Repeat("ã", 4000)
+		s := discordtest.New(t)
+		s.Respond(http.MethodPost, channelPath, http.StatusForbidden, "{}")
+		submitModal(t, s, cfg, roleSupport, "ticketHeaderModal", textField("title", title), textField("text", text))
+		checkReturnedText(t, reply(t, s), title, text)
+	})
+}
+
+// checkReturnedText verifica que o texto do formulário vai no segundo embed e que cabe nos limites do Discord
+func checkReturnedText(t *testing.T, m message, title, text string) {
+	t.Helper()
+	if len(m.Embeds) != 2 || m.Embeds[1].Title != title || m.Embeds[1].Description != "```\n"+text+"\n```" {
+		t.Fatalf("O texto devia ser devolvido: %+v", m.Embeds)
+	}
+	total := 0
+	for _, embed := range m.Embeds {
+		if length := len([]rune(embed.Description)); length > 4096 {
+			t.Errorf("A descrição tem %d caracteres", length)
+		}
+		total += len([]rune(embed.Title + embed.Description))
+	}
+	if total > 6000 {
+		t.Errorf("Os embeds têm %d caracteres", total)
+	}
+}
+
+// TestTicketHeaderThread verifica que o comando é recusado num tópico
+func TestTicketHeaderThread(t *testing.T) {
+	for _, cmdConfig := range commands.ComandosLista {
+		cmd := cmdConfig(&config.Config{})
+		if cmd.Definition.Name != "ticketheader" {
+			continue
+		}
+		s := discordtest.New(t)
+		payload := interactionPayload(2, roleSupport, `"data": {"id": "5", "type": 1, "name": "ticketheader"}`)
+		payload = strings.Replace(payload, `"type": 0}`, `"type": 11, "parent_id": "25", "thread_metadata": {"archive_timestamp": "2026-12-25T10:00:00Z"}}`, 1)
+		cmd.Handler(s.SlashCommand(t, payload))
+		if res := readCallback(t, s); res.Type != 4 || res.Data.Flags != 64 || !strings.Contains(res.Data.Content, "a partir de um tópico") {
+			t.Errorf("Resposta incorreta: %+v", res)
+		}
+	}
 }

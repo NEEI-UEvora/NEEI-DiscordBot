@@ -1,6 +1,7 @@
 package bot
 
 import (
+	"encoding/json"
 	"fmt"
 	"reflect"
 	"strings"
@@ -128,7 +129,7 @@ func TestTicketCreated(t *testing.T) {
 
 			// 1024 é ver o canal, 68608 é ver o canal, enviar mensagens e ler o histórico
 			expected := []overwrite{
-				{serverID, 0, "0", "1024"},
+				{serverID, 0, "0", "103079216128"},      // ver o canal e criar tópicos
 				{"100000000000000000", 1, "68608", "0"}, // o próprio bot
 				{userID, 1, "68608", "0"},
 				{"101", 0, "68608", "0"},
@@ -237,7 +238,7 @@ func TestTicketRefused(t *testing.T) {
 			if _, created := s.Find("POST", channelsPath); created {
 				t.Fatal("O canal não devia ter sido criado.")
 			}
-			if res := body[message](t, s, "PATCH", originalPath); res.text() != tt.expected {
+			if res := body[message](t, s, "PATCH", originalPath); !strings.HasPrefix(res.text(), tt.expected) || !strings.Contains(res.text(), "```\n"+ticketDescription+"\n```") {
 				t.Fatalf("Resposta incorreta. Esperado: %q, Encontrado: %q", tt.expected, res.text())
 			}
 		})
@@ -269,5 +270,80 @@ func TestTicketConcurrent(t *testing.T) {
 	}
 	if count != 1 {
 		t.Fatalf("Devia abrir um ticket, abriu %d", count)
+	}
+}
+
+// TestTicketFailuresReturnText verifica que a pessoa nunca perde o que escreveu, mesmo com o texto mais longo
+func TestTicketFailuresReturnText(t *testing.T) {
+	for _, tt := range []struct{ name, method, path string }{
+		{"ler o canal", "GET", "/channels/" + channelID},
+		{"ler os canais", "GET", channelsPath},
+		{"criar o canal", "POST", channelsPath},
+		{"publicar o pedido", "POST", "/channels/50/messages"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s := discordtest.New(t)
+			s.Respond("GET", "/channels/"+channelID, 200, `{"id": "20", "type": 0, "guild_id": "10", "name": "tickets"}`)
+			s.Respond("GET", channelsPath, 200, `[]`)
+			s.Respond("POST", channelsPath, 201, `{"id": "50", "type": 0, "guild_id": "10", "name": "ticket-ana"}`)
+			s.Respond(tt.method, tt.path, 500, `{"code": 0, "message": "erro"}`)
+			text := strings.Repeat("ã", 2000)
+			modalHandler(testConfig())(s.Modal(t, interaction(5, fmt.Sprintf(`{"custom_id": "ticketCreationModal", "components": [
+				{"type": 18, "id": 1, "component": {"type": 4, "id": 2, "custom_id": "ticketReason", "value": %q}}]}`, text))))
+
+			if res := body[message](t, s, "PATCH", originalPath).text(); !strings.Contains(res, text) || len([]rune(res)) > 4096 {
+				t.Fatalf("O texto devia ser devolvido: %q", res)
+			}
+		})
+	}
+}
+
+// TestTicketThreadsForbidden verifica que um bot sem permissão para criar tópicos ainda abre tickets
+func TestTicketThreadsForbidden(t *testing.T) {
+	s := discordtest.New(t)
+	s.Respond("GET", "/channels/"+channelID, 200, `{"id": "20", "type": 0, "guild_id": "10", "name": "tickets"}`)
+	s.Respond("GET", channelsPath, 200, `[]`)
+	s.Respond("POST", channelsPath, 403, `{"code": 50013, "message": "Missing Permissions"}`)
+	s.After("POST", channelsPath, func() {
+		s.Respond("POST", channelsPath, 201, `{"id": "50", "type": 0, "guild_id": "10", "name": "ticket-ana"}`)
+	})
+	modalHandler(testConfig())(s.Modal(t, interaction(5, `{"custom_id": "ticketCreationModal", "components": []}`)))
+
+	var denied []string
+	for _, r := range s.Requests() {
+		if r.Method == "POST" && r.Path == channelsPath {
+			var channel struct {
+				Overwrites []struct {
+					Deny string `json:"deny"`
+				} `json:"permission_overwrites"`
+			}
+			if err := json.Unmarshal([]byte(r.Body), &channel); err != nil {
+				t.Fatal(err)
+			}
+			denied = append(denied, channel.Overwrites[0].Deny)
+		}
+	}
+	if !reflect.DeepEqual(denied, []string{"103079216128", "1024"}) {
+		t.Fatalf("Permissões negadas incorretas: %q", denied)
+	}
+	if res := body[message](t, s, "PATCH", originalPath).text(); !strings.HasPrefix(res, "Ticket criado") {
+		t.Fatalf("Resposta incorreta: %q", res)
+	}
+}
+
+// TestTicketFromThread verifica que um botão antigo num tópico abre o ticket na categoria do canal
+func TestTicketFromThread(t *testing.T) {
+	s := discordtest.New(t)
+	s.Respond("GET", "/channels/"+channelID, 200, `{"id": "20", "type": 11, "guild_id": "10", "name": "tópico", "parent_id": "25", "thread_metadata": {"archive_timestamp": "2026-12-25T10:00:00Z"}}`)
+	s.Respond("GET", "/channels/25", 200, `{"id": "25", "type": 0, "guild_id": "10", "name": "apoio", "parent_id": "30"}`)
+	s.Respond("GET", channelsPath, 200, `[]`)
+	s.Respond("POST", channelsPath, 201, `{"id": "50", "type": 0, "guild_id": "10", "name": "ticket-ana"}`)
+	modalHandler(testConfig())(s.Modal(t, interaction(5, `{"custom_id": "ticketCreationModal", "components": []}`)))
+
+	channel := body[struct {
+		ParentID string `json:"parent_id"`
+	}](t, s, "POST", channelsPath)
+	if channel.ParentID != categoryID {
+		t.Fatalf("Categoria incorreta: %q", channel.ParentID)
 	}
 }

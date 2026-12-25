@@ -4,6 +4,7 @@ import (
 	"NEEI-DiscordBot/internal/config"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/disgoorg/disgo/bot"
@@ -66,7 +67,7 @@ func makePublishLinksHandler(cfg *config.Config) func(*events.ApplicationCommand
 		}
 
 		// Sem conseguir ler o canal não sabemos se a secção já lá está, e arriscávamos uma cópia repetida
-		published, err := findPublishedSection(e.Client(), channelID, section.Title)
+		published, err := findPublishedSection(e.Client(), channelID, section)
 		if err != nil {
 			logger.Error().Err(err).Msg("Erro ao ler o canal de destino.")
 			ReplyError(e, fmt.Sprintf("Não consegui ler o canal <#%s>. Verifica se o bot tem acesso a ele.", channelID))
@@ -104,14 +105,15 @@ func makePublishLinksHandler(cfg *config.Config) func(*events.ApplicationCommand
 
 // findPublishedSection procura a cópia mais recente da secção nas últimas 50 mensagens do canal.
 // Devolve 0 se o bot ainda não a publicou lá.
-func findPublishedSection(client *bot.Client, channelID snowflake.ID, title string) (snowflake.ID, error) {
+func findPublishedSection(client *bot.Client, channelID snowflake.ID, section LinkSection) (snowflake.ID, error) {
 	messages, err := client.Rest.GetMessages(channelID, 0, 0, 0, 50)
 	if err != nil {
 		return 0, err
 	}
 	for _, message := range messages {
 		if message.Author.ID == client.ApplicationID && slices.ContainsFunc(message.Embeds, func(embed discord.Embed) bool {
-			return embed.Title == title
+			// Um anúncio do /echo pode ter o mesmo título, mas não começa pela descrição da secção
+			return embed.Title == section.Title && strings.HasPrefix(embed.Description, section.Description)
 		}) {
 			return message.ID, nil
 		}

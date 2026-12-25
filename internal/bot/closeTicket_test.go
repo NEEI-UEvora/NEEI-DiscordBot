@@ -28,7 +28,7 @@ const (
 
 	// A ordem é a do Discord, da mais recente para a mais antiga
 	ticketConversation = `[
-		{"id": "63", "type": 0, "timestamp": "2026-12-25T10:02:00Z", "author": {"id": "41", "username": "rui"}, "content": "", "attachments": [{"id": "70", "filename": "ecra.png", "url": "https://cdn.exemplo/ecra.png"}]},
+		{"id": "63", "type": 0, "timestamp": "2026-12-25T10:02:00Z", "author": {"id": "41", "username": "rui"}, "content": "", "attachments": [{"id": "70", "filename": "ecra.png", "url": "https://cdn.discordapp.com/ecra.png", "size": 4}]},
 		{"id": "62", "type": 0, "timestamp": "2026-12-25T10:01:00Z", "author": {"id": "40", "username": "ana"}, "content": "Olá <@41>, não há ligação ção", "mentions": [{"id": "41", "username": "rui"}]},
 		{"id": "61", "type": 0, "timestamp": "2026-12-25T10:00:00Z", "author": {"id": "2", "username": "neei", "bot": true}, "content": "", "embeds": [{"title": "Ticket", "description": "A descrição inicial"}]}
 	]`
@@ -43,11 +43,30 @@ func ticketLogConfig() *config.Config {
 // newTicketServer simula um servidor em que o canal da interação tem este nome e tópico
 func newTicketServer(t *testing.T, name, topic string) *discordtest.Server {
 	t.Helper()
+	useCDN(t, func(*http.Request) (int, string) { return 200, "PNG!" })
 	s := discordtest.New(t)
 	s.Respond("GET", ticketPath, 200, fmt.Sprintf(`{"id": %q, "type": 0, "guild_id": %q, "name": %q, "topic": %s}`, channelID, serverID, name, topic))
 	s.Respond("GET", ticketMessagesPath, 200, ticketConversation)
 	return s
 }
+
+// useCDN responde aos pedidos de ficheiros no lugar do Discord
+func useCDN(t *testing.T, respond func(*http.Request) (status int, content string)) {
+	t.Helper()
+	old := attachmentClient.Transport
+	attachmentClient.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
+		status, content := respond(r)
+		return &http.Response{
+			StatusCode: status, Status: strconv.Itoa(status), Request: r,
+			Header: http.Header{"Location": {"https://exemplo.pt/"}}, Body: io.NopCloser(strings.NewReader(content)),
+		}, nil
+	})
+	t.Cleanup(func() { attachmentClient.Transport = old })
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func confirmClose(t *testing.T, s *discordtest.Server, cfg *config.Config) {
 	t.Helper()
@@ -88,7 +107,7 @@ func TestTicketCloseAsksConfirmation(t *testing.T) {
 				t.Fatalf("Só devia pedir confirmação: %+v", s.Requests())
 			}
 			res := body[response](t, s, "POST", callbackPath)
-			if res.Type != 4 || res.Data.Flags != 64 || strings.Contains(res.Data.text(), "cópia") != tt.copy {
+			if res.Type != 4 || res.Data.Flags != 64 || strings.Contains(res.Data.text(), "1000 mensagens mais recentes") != tt.copy {
 				t.Fatalf("Confirmação incorreta: %+v", res)
 			}
 			buttons := res.Data.Components[0].Components
@@ -116,7 +135,7 @@ func TestTicketCloseWithoutLog(t *testing.T) {
 	s := newTicketServer(t, "ticket-ana", `null`)
 	confirmClose(t, s, testConfig())
 
-	if first := s.Requests()[0]; first.Path != callbackPath || !strings.Contains(first.Body, `"type":6`) {
+	if first := s.Requests()[0]; first.Path != callbackPath || !strings.Contains(first.Body, `"type":7`) {
 		t.Fatalf("A interação devia ser confirmada antes de tudo: %+v", first)
 	}
 	if countRequests(s, "DELETE", ticketPath) != 1 || countRequests(s, "GET", ticketMessagesPath) != 0 || len(s.Requests()) != 3 {
@@ -175,7 +194,7 @@ A descrição inicial
 Olá @rui, não há ligação ção
 
 [2026-12-25 10:02:00] rui (41)
-[ficheiro] ecra.png: https://cdn.exemplo/ecra.png
+[ficheiro] 1-ecra.png: https://cdn.discordapp.com/ecra.png
 `
 	if file != expected {
 		t.Errorf("Conversa incorreta. Esperado:\n%s\nEncontrado:\n%s", expected, file)
@@ -287,8 +306,8 @@ func TestTicketCloseConcurrent(t *testing.T) {
 	}
 	group.Wait()
 
-	if copies, deletes := countRequests(s, "POST", ticketLogPath), countRequests(s, "DELETE", ticketPath); copies != 1 || deletes != 1 {
-		t.Fatalf("Esperada 1 cópia e 1 canal apagado, Encontrado: %d e %d", copies, deletes)
+	if copies, deletes := countRequests(s, "POST", ticketLogPath), countRequests(s, "DELETE", ticketPath); copies != 2 || deletes != 1 {
+		t.Fatalf("Esperada 1 cópia (conversa e ficheiro) e 1 canal apagado, Encontrado: %d e %d", copies, deletes)
 	}
 }
 

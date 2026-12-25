@@ -4,7 +4,9 @@ import (
 	"NEEI-DiscordBot/internal/commands"
 	"NEEI-DiscordBot/internal/config"
 	"NEEI-DiscordBot/internal/discordtest"
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -47,15 +49,21 @@ func chooseSection(t *testing.T, s *discordtest.Server, cfg *config.Config, key 
 	})), cfg, arg)
 }
 
-// submitLinksForm submete o formulário do /editar-links
-func submitLinksForm(t *testing.T, s *discordtest.Server, cfg *config.Config, role, key, text string) {
+// linksHash é o resumo dos links que vai no CustomID do formulário
+func linksHash(links string) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(links)))[:16]
+}
+
+// submitLinksForm submete o formulário do /editar-links, aberto quando a secção tinha os links original
+func submitLinksForm(t *testing.T, s *discordtest.Server, cfg *config.Config, role, key, original, text string) {
 	t.Helper()
-	handler, arg, ok := commands.FindModal("editar-links:" + key)
-	if !ok || arg != key {
+	customID := "editar-links:" + key + ":" + linksHash(original)
+	handler, arg, ok := commands.FindModal(customID)
+	if !ok || arg != key+":"+linksHash(original) || len(customID) > 100 {
 		t.Fatalf("O formulário dos links não tem handler, ou o argumento está errado: %q", arg)
 	}
 	handler(s.Modal(t, linksPayload(t, 5, role, map[string]any{
-		"custom_id": "editar-links:" + key,
+		"custom_id": customID,
 		"components": []any{map[string]any{"type": 18, "id": 1, "component": map[string]any{
 			"type": 4, "id": 2, "custom_id": "links", "value": text,
 		}}},

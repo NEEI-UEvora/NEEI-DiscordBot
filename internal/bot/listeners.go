@@ -213,7 +213,7 @@ func (f *forbiddenChannel) punish(e *events.GuildMessageCreate, inc *incident) {
 	deleted := f.sweep(client, author.ID)
 	inc.mutex.Unlock()
 
-	if err := commands.SendLog(client, f.cfg.LogChannelID, buildAlert(author, mute, deleted, evidence)); err != nil {
+	if _, err := commands.SendLog(client, f.cfg.LogChannelID, buildAlert(author, mute, deleted, evidence)); err != nil {
 		// A próxima mensagem volta a tentar avisar a equipa
 		f.forget(author.ID)
 	}
