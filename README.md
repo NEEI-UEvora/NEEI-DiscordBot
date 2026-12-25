@@ -13,7 +13,7 @@ Bot do servidor de Discord do Núcleo de Estudantes de Engenharia Informática d
 | `/echo` | Envia no canal o texto que escreveres | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_DEPTEC`, `ROLE_VICE_PRESI_DEPTEC` |
 | `/timeout` | Silencia um membro durante o tempo indicado (`20s`, `15m`, `1h`), até 28 dias | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_DEPTEC`, `ROLE_DEPAPE` |
 | `/kick` | Expulsa um membro, que pode voltar com um novo convite | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_APE`, `ROLE_PRESI_DEPTEC` |
-| `/ban` | Bane um membro | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_APE`, `ROLE_PRESI_DEPTEC` |
+| `/ban` | Bane um membro e, se quiseres, apaga as mensagens recentes dele (`30m`, `24h`, `7d`), até 7 dias | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_APE`, `ROLE_PRESI_DEPTEC` |
 | `/ticketheader` | Publica no canal a mensagem com o botão para criar tickets | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_APE`, `ROLE_PRESI_DEPTEC` |
 | `/webhookmsg` | Publica uma secção de links no canal que escolheres | `ROLE_DEV`, `ROLE_DIRECAO`, `ROLE_PRESI_DEPTEC` |
 

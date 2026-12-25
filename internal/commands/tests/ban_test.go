@@ -46,8 +46,8 @@ func TestCommandBan(t *testing.T) {
 	}
 
 	// Verifica o numero de opções (2)
-	if len(commandFound.Definition.Options) != 2 {
-		t.Fatalf("Esperava duas opções no comando 'ban', mas encontrou %d", len(commandFound.Definition.Options))
+	if len(commandFound.Definition.Options) != 3 {
+		t.Fatalf("Esperava três opções no comando 'ban', mas encontrou %d", len(commandFound.Definition.Options))
 	}
 
 	// Verifica a opção
@@ -81,6 +81,11 @@ func TestCommandBan(t *testing.T) {
 		t.Fatalf("A opção 'razão' deve ser obrigatória. Esperado: true, Encontrado: %t", opt2.Required)
 	}
 
+	opt3 := commandFound.Definition.Options[2]
+	if opt3.Name != "apagar" || opt3.Type != discordgo.ApplicationCommandOptionString || opt3.Required {
+		t.Fatalf("A opção 'apagar' deve ser uma String opcional, encontrado: %+v", opt3)
+	}
+
 	// Verifica se o Handler existe
 	if commandFound.Handler == nil {
 		t.Fatal("O Handler do comando é nulo.")
@@ -107,8 +112,11 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-// TestBanHandler verifica que o ban leva a razão e não pede para apagar mensagens
+// TestBanHandler verifica a razão, o tempo de mensagens a apagar e a resposta
 func TestBanHandler(t *testing.T) {
+	const success = "Membro foi banido com sucesso."
+	const invalid = "O membro não foi banido."
+
 	var handler func(*discordgo.Session, *discordgo.InteractionCreate)
 	for _, cmdConfig := range commands.ComandosLista {
 		if cmd := cmdConfig(&config.Config{}); cmd.Definition.Name == "ban" {
@@ -119,53 +127,88 @@ func TestBanHandler(t *testing.T) {
 		t.Fatal("O comando 'ban' não foi encontrado.")
 	}
 
-	s, err := discordgo.New("Bot teste")
-	if err != nil {
-		t.Fatal(err)
+	tests := []struct {
+		apagar   string // vazio: argumento não preenchido
+		wantBody string // vazio: não deve banir
+		wantMsg  string
+	}{
+		{"", `{"delete_message_seconds":0}`, success},
+		{"30m", `{"delete_message_seconds":1800}`, success},
+		{"24h", `{"delete_message_seconds":86400}`, success},
+		{"7d", `{"delete_message_seconds":604800}`, success},
+		{"168h", `{"delete_message_seconds":604800}`, success},
+		{"8d", "", invalid},
+		{"168h1s", "", invalid},
+		{"0d", "", invalid},
+		{"-1h", "", invalid},
+		{"500ms", "", invalid},
+		{"d", "", invalid},
+		{"10", "", invalid},
+		{"ontem", "", invalid},
 	}
 
-	bans, query, reason, reply := 0, "", "", ""
-	s.Client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
-		status, body := http.StatusOK, "{}"
-		switch {
-		case r.Method == http.MethodPut && strings.HasSuffix(r.URL.Path, "/guilds/guild/bans/alvo"):
-			bans++
-			query = r.URL.RawQuery
-			reason = r.Header.Get("X-Audit-Log-Reason")
-			status, body = http.StatusNoContent, ""
-		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/users/alvo"):
-			body = `{"id":"alvo"}`
-		case r.Method == http.MethodPatch:
-			data, err := io.ReadAll(r.Body)
+	for _, tt := range tests {
+		t.Run("apagar="+tt.apagar, func(t *testing.T) {
+			s, err := discordgo.New("Bot teste")
 			if err != nil {
-				return nil, err
+				t.Fatal(err)
 			}
-			reply = string(data)
-		default:
-			t.Errorf("Pedido inesperado: %s %s", r.Method, r.URL.Path)
-		}
-		return &http.Response{StatusCode: status, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
-	})}
 
-	handler(s, &discordgo.InteractionCreate{Interaction: &discordgo.Interaction{
-		Type:    discordgo.InteractionApplicationCommand,
-		GuildID: "guild",
-		Member:  &discordgo.Member{User: &discordgo.User{ID: "moderador"}},
-		Data: discordgo.ApplicationCommandInteractionData{
-			Options: []*discordgo.ApplicationCommandInteractionDataOption{
+			banBody, reason, reply := "", "", ""
+			s.Client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				data := []byte{}
+				if r.Body != nil {
+					var err error
+					if data, err = io.ReadAll(r.Body); err != nil {
+						return nil, err
+					}
+				}
+
+				status, body := http.StatusOK, "{}"
+				switch {
+				case r.Method == http.MethodPut && strings.HasSuffix(r.URL.Path, "/guilds/guild/bans/alvo"):
+					banBody = string(data)
+					reason = r.Header.Get("X-Audit-Log-Reason")
+					status, body = http.StatusNoContent, ""
+				case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/users/alvo"):
+					body = `{"id":"alvo"}`
+				case r.Method == http.MethodPatch:
+					reply = string(data)
+				default:
+					t.Errorf("Pedido inesperado: %s %s", r.Method, r.URL.Path)
+				}
+				return &http.Response{StatusCode: status, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+			})}
+
+			options := []*discordgo.ApplicationCommandInteractionDataOption{
 				{Name: "membro", Type: discordgo.ApplicationCommandOptionUser, Value: "alvo"},
 				{Name: "razao", Type: discordgo.ApplicationCommandOptionString, Value: "spam não"},
-			},
-		},
-	}})
+			}
+			if tt.apagar != "" {
+				options = append(options, &discordgo.ApplicationCommandInteractionDataOption{
+					Name: "apagar", Type: discordgo.ApplicationCommandOptionString, Value: tt.apagar,
+				})
+			}
 
-	if bans != 1 || query != "" {
-		t.Errorf("Esperado um ban sem parâmetros no URL, encontrado: %d bans, %q", bans, query)
-	}
-	if want := "spam%20n%C3%A3o"; reason != want {
-		t.Errorf("Razão incorreta. Esperado: %q, Encontrado: %q", want, reason)
-	}
-	if !strings.Contains(reply, "Membro foi banido com sucesso.") {
-		t.Errorf("Resposta incorreta: %q", reply)
+			handler(s, &discordgo.InteractionCreate{Interaction: &discordgo.Interaction{
+				Type:    discordgo.InteractionApplicationCommand,
+				GuildID: "guild",
+				Member:  &discordgo.Member{User: &discordgo.User{ID: "moderador"}},
+				Data:    discordgo.ApplicationCommandInteractionData{Options: options},
+			}})
+
+			if banBody != tt.wantBody {
+				t.Errorf("Pedido de ban incorreto. Esperado: %q, Encontrado: %q", tt.wantBody, banBody)
+			}
+			if want := "spam%20n%C3%A3o"; tt.wantBody != "" && reason != want {
+				t.Errorf("Razão incorreta. Esperado: %q, Encontrado: %q", want, reason)
+			}
+			if !strings.Contains(reply, tt.wantMsg) {
+				t.Errorf("Resposta incorreta. Esperado: %q, Encontrado: %q", tt.wantMsg, reply)
+			}
+			if deleted := strings.Contains(reply, "foram apagadas"); deleted != (tt.wantBody != "" && tt.apagar != "") {
+				t.Errorf("A resposta não corresponde às mensagens apagadas: %q", reply)
+			}
+		})
 	}
 }
