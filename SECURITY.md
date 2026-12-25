@@ -46,4 +46,4 @@ Quem tiver o token controla o bot. Apagar o commit ou a mensagem não chega, por
 
 ## Verificações automáticas
 
-O GitHub procura vulnerabilidades conhecidas em cada pull request, em cada alteração à `master` e todas as segundas-feiras. O `govulncheck` analisa o código Go e o Trivy analisa a imagem Docker. O Dependabot propõe atualizações das dependências Go e da imagem base todas as semanas, e das GitHub Actions todos os meses.
+O GitHub procura vulnerabilidades conhecidas em cada pull request, em cada alteração à `main` e todas as segundas-feiras. O `govulncheck` analisa o código Go e o Trivy analisa a imagem Docker. O Dependabot propõe atualizações das dependências Go e da imagem base todas as semanas, e das GitHub Actions todos os meses.
