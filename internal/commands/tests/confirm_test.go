@@ -215,7 +215,7 @@ func askBan(t *testing.T, s *discordtest.Server, extra ...option) {
 func TestBanConfirmation(t *testing.T) {
 	s := discordtest.New(t)
 	askBan(t, s, stringOption("apagar", "36h"))
-	checkRequests(t, s, "GET "+guildPath, "PATCH "+replyPath)
+	checkRequests(t, s, "GET "+guildPath, "GET "+botPath, "PATCH "+replyPath)
 
 	m := reply(t, s)
 	if len(m.Embeds) != 1 {
@@ -251,7 +251,8 @@ func TestBanConfirmation(t *testing.T) {
 // TestBanConfirmationMember verifica o avatar, a data de entrada e que muitos cargos cabem no embed
 func TestBanConfirmationMember(t *testing.T) {
 	s := discordtest.New(t)
-	s.Respond(http.MethodGet, guildPath, http.StatusOK, fmt.Sprintf(`{"id": %q, "owner_id": %q, "roles": []}`, testGuildID, testModID))
+	s.Respond(http.MethodGet, guildPath, http.StatusOK, fmt.Sprintf(`{"id": %q, "owner_id": %q, "roles": [{"id": %q, "position": 1}]}`, testGuildID, testModID, roleBot))
+	respondBot(s, roleBot)
 	var roles []string
 	for i := range 45 {
 		roles = append(roles, fmt.Sprintf(`"%d"`, 1400000000000000000+i))
@@ -309,8 +310,8 @@ func TestBanConfirm(t *testing.T) {
 	click(t, s, moderationConfig(), "ban_confirmar:"+banID)
 
 	checkRequests(t, s,
-		"GET "+guildPath, "PATCH "+replyPath, // pedido de confirmação
-		"POST "+clickPath, "GET "+memberPath, "GET "+guildPath, // verificações ao confirmar
+		"GET "+guildPath, "GET "+botPath, "PATCH "+replyPath, // pedido de confirmação
+		"POST "+clickPath, "GET "+memberPath, "GET "+guildPath, "GET "+botPath, // verificações ao confirmar
 		"POST "+dmPath, "POST "+noticePath, "PUT "+banPath, "POST "+logPath, "PATCH "+replyPath,
 	)
 	checkLastReply(t, s, commands.ColorSuccess, "**alvo** foi banido com sucesso.")

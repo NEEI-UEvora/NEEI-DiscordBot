@@ -145,7 +145,7 @@ func TestTimeoutHandler(t *testing.T) {
 			if tt.want == 0 {
 				checkRequests(t, s, "PATCH "+replyPath)
 			} else {
-				checkRequests(t, s, "GET "+guildPath, "PATCH "+memberPath, "POST "+dmPath, "POST "+noticePath, "POST "+logPath, "PATCH "+replyPath)
+				checkRequests(t, s, "GET "+guildPath, "GET "+botPath, "PATCH "+memberPath, "POST "+dmPath, "POST "+noticePath, "POST "+logPath, "PATCH "+replyPath)
 				checkReason(t, s, http.MethodPatch, memberPath, "@moderador: spam")
 				checkLog(t, s, "🔇 Membro silenciado", map[string]string{"Até": "<t:", "Razão": "spam"})
 

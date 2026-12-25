@@ -92,7 +92,8 @@ func TestForbiddenMessage(t *testing.T) {
 	f.onMessage(s.GuildMessage(t, guildMessage("20", 60, `"200"`)))
 	f.onMessage(s.GuildMessage(t, guildMessage("20", 61, `"200"`)))
 	f.onMessage(s.GuildMessage(t, guildMessage("23", 62, `"200"`)))
-	if r := s.Requests(); len(r) != 0 {
+	// Só pergunta uma vez que canal é cada um
+	if r := s.Requests(); len(r) != 2 || r[0].Path != "/channels/20" || r[1].Path != "/channels/23" {
 		t.Fatalf("Fora do canal proibido não devia acontecer nada, Encontrado: %+v", r)
 	}
 	f.onMessage(s.GuildMessage(t, guildMessage("21", 63, `"200"`)))
@@ -117,7 +118,7 @@ func TestForbiddenMessage(t *testing.T) {
 	}
 
 	mute, read, deletion := position(s, "PATCH", memberPath), position(s, "GET", forbiddenPath+"/63"), position(s, "DELETE", forbiddenPath+"/63")
-	if mute != 0 || read < mute || deletion < read {
+	if mute < 0 || read < mute || deletion < read {
 		t.Errorf("A ordem devia ser silenciar, ler e apagar, Encontrado: %+v", s.Requests())
 	}
 
@@ -143,7 +144,7 @@ func TestForbiddenMessage(t *testing.T) {
 	for _, b := range alert.Components[0].Components {
 		ids = append(ids, b.Label+" "+b.CustomID)
 	}
-	if want := []string{"Banir forbiddenBan:40", "Expulsar forbiddenKick:40", "Retirar silêncio forbiddenRelease:40"}; !slices.Equal(ids, want) {
+	if want := []string{"Banir forbiddenBan:40", "Expulsar forbiddenKick:40", fmt.Sprintf("Retirar silêncio forbiddenRelease:40:%d", member.Until.Unix())}; !slices.Equal(ids, want) {
 		t.Errorf("Botões incorretos: %v", ids)
 	}
 
@@ -168,6 +169,9 @@ func TestForbiddenMessageFailures(t *testing.T) {
 		}
 		if alert.field("Mensagens apagadas") != "1 em 1 canal" {
 			t.Errorf("Contagem incorreta: %q", alert.field("Mensagens apagadas"))
+		}
+		if n := len(alert.Components[0].Components); n != 2 {
+			t.Errorf("Sem silêncio, só devia haver dois botões, há %d", n)
 		}
 		if count(s, "POST", dmPath) != 0 {
 			t.Error("Quem não foi silenciado não devia receber o aviso")
@@ -301,6 +305,7 @@ func TestMessageIgnored(t *testing.T) {
 		{"cargo que pode usar o /timeout", guildMessage("21", 60, `"102"`)},
 		{"webhook sem membro", `{"id": "60", "channel_id": "21", "guild_id": "10", "webhook_id": "70", "author": {"id": "70", "username": "webhook"}}`},
 		{"outro canal", guildMessage("20", 60, "")},
+		{"mensagem que não se pode apagar", `{"id": "60", "type": 21, "channel_id": "21", "guild_id": "10", "author": {"id": "40", "username": "ana"}, "member": {"roles": []}}`},
 		{"entrada no servidor", `{"id": "60", "type": 7, "channel_id": "21", "guild_id": "10", "author": {"id": "40", "username": "ana"}, "member": {"roles": []}}`},
 	}
 
@@ -308,7 +313,8 @@ func TestMessageIgnored(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			f, s := newForbidden(t)
 			f.onMessage(s.GuildMessage(t, tt.payload))
-			if r := s.Requests(); len(r) != 0 {
+			// Saber que canal é não é agir
+			if r := s.Requests(); len(r) != count(s, "GET", "/channels/20") {
 				t.Fatalf("A mensagem devia ser ignorada, mas o bot fez: %+v", r)
 			}
 		})
@@ -323,5 +329,127 @@ func TestForbiddenEmptyRoles(t *testing.T) {
 	f.onMessage(s.GuildMessage(t, guildMessage("21", 60, "")))
 	if count(s, "PATCH", memberPath) != 1 {
 		t.Fatal("Um membro sem cargos devia ser silenciado")
+	}
+}
+
+func TestForbiddenThread(t *testing.T) {
+	const thread = `{"id": "25", "type": 11, "guild_id": "10", "parent_id": "%s", "name": "conversa", "thread_metadata": {}}`
+
+	t.Run("do canal proibido", func(t *testing.T) {
+		f, s := newForbidden(t)
+		s.Respond("GET", "/channels/25", 200, fmt.Sprintf(thread, "21"))
+		f.onMessage(s.GuildMessage(t, guildMessage("25", 60, "")))
+		f.onMessage(s.GuildMessage(t, guildMessage("25", 61, "")))
+		if count(s, "PATCH", memberPath) != 1 || count(s, "DELETE", "/channels/25/messages/60") != 1 || count(s, "DELETE", "/channels/25/messages/61") != 1 {
+			t.Errorf("A thread devia contar como o canal proibido: %+v", s.Requests())
+		}
+		if n := count(s, "GET", "/channels/25"); n != 1 {
+			t.Errorf("O canal só devia ser lido uma vez, foi %d", n)
+		}
+	})
+
+	t.Run("de outro canal", func(t *testing.T) {
+		f, s := newForbidden(t)
+		s.Respond("GET", "/channels/25", 200, fmt.Sprintf(thread, "20"))
+		f.onMessage(s.GuildMessage(t, guildMessage("25", 60, "")))
+		if count(s, "PATCH", memberPath) != 0 {
+			t.Error("Uma thread de outro canal não devia silenciar ninguém")
+		}
+	})
+
+	t.Run("leitura falha", func(t *testing.T) {
+		f, s := newForbidden(t)
+		s.Respond("GET", "/channels/25", 500, `{}`)
+		f.onMessage(s.GuildMessage(t, guildMessage("25", 60, "")))
+		s.Respond("GET", "/channels/25", 200, fmt.Sprintf(thread, "21"))
+		f.onMessage(s.GuildMessage(t, guildMessage("25", 61, "")))
+		if count(s, "PATCH", memberPath) != 1 {
+			t.Error("Uma falha não devia ficar lembrada")
+		}
+	})
+
+	t.Run("limite", func(t *testing.T) {
+		f, s := newForbidden(t)
+		for id := range snowflake.ID(maxKnownChannels) {
+			f.channels[1000+id] = false
+		}
+		f.onMessage(s.GuildMessage(t, guildMessage("20", 60, "")))
+		if len(f.channels) != 1 {
+			t.Errorf("Os canais lembrados deviam ter um limite, há %d", len(f.channels))
+		}
+	})
+}
+
+func TestForbiddenLongerTimeout(t *testing.T) {
+	respond := func(s *discordtest.Server, until time.Time) {
+		s.Respond("GET", memberPath, 200, fmt.Sprintf(`{"user": {"id": "40"}, "communication_disabled_until": %q}`, until.Format(time.RFC3339)))
+	}
+
+	t.Run("mais longo", func(t *testing.T) {
+		f, s := newForbidden(t)
+		until := time.Now().Add(7 * 24 * time.Hour)
+		respond(s, until)
+		f.onMessage(s.GuildMessage(t, guildMessage("21", 60, "")))
+		if count(s, "PATCH", memberPath) != 0 {
+			t.Fatal("O silêncio mais longo não devia ser encurtado")
+		}
+		alert := body[alertBody](t, s, "POST", logPath)
+		if got := alert.field("Silenciado até"); !strings.HasPrefix(got, fmt.Sprintf("<t:%d:f>\n", until.Unix())) {
+			t.Errorf("O alerta devia mostrar o silêncio que já existia: %q", got)
+		}
+		if n := len(alert.Components[0].Components); n != 2 {
+			t.Errorf("O alerta não devia poder retirar um silêncio que não é dele, há %d botões", n)
+		}
+	})
+
+	for name, d := range map[string]time.Duration{"mais curto": time.Minute, "acabado": -time.Hour} {
+		t.Run(name, func(t *testing.T) {
+			f, s := newForbidden(t)
+			respond(s, time.Now().Add(d))
+			f.onMessage(s.GuildMessage(t, guildMessage("21", 60, "")))
+			if count(s, "PATCH", memberPath) != 1 {
+				t.Error("O membro devia ser silenciado")
+			}
+		})
+	}
+}
+
+func TestForbiddenAlertLost(t *testing.T) {
+	f, s := newForbidden(t)
+	s.Respond("POST", logPath, 500, `{}`)
+	f.onMessage(s.GuildMessage(t, guildMessage("21", 60, "")))
+	s.Respond("POST", logPath, 200, `{}`)
+	f.onMessage(s.GuildMessage(t, guildMessage("21", 61, "")))
+	f.onMessage(s.GuildMessage(t, guildMessage("21", 62, "")))
+	if n := count(s, "POST", logPath); n != 2 {
+		t.Fatalf("Só a mensagem a seguir à falha devia voltar a alertar, houve %d tentativas", n)
+	}
+}
+
+func TestForbiddenEvidence(t *testing.T) {
+	for _, tt := range []struct {
+		name, message string
+		want          map[string]string
+	}{
+		{"anexos", `{"id": "60", "attachments": [{"filename": "nitro.png"}, {"filename": "a.exe"}]}`,
+			map[string]string{"Anexos (2)": "```\nnitro.png\na.exe\n```", "Mensagem": "", "Tipo": ""}},
+		{"autocolante", `{"id": "60", "sticker_items": [{"id": "1", "name": "Olá", "format_type": 1}]}`,
+			map[string]string{"Autocolante": "```\nOlá\n```", "Mensagem": ""}},
+		{"reencaminhada", `{"id": "60", "message_reference": {"type": 1}, "message_snapshots": [{"message": {"content": "burla", "attachments": [{"filename": "b.png"}]}}]}`,
+			map[string]string{"Tipo": "Mensagem reencaminhada", "Mensagem": "```\nburla\n```", "Anexos (1)": "```\nb.png\n```"}},
+		{"resposta", `{"id": "60", "content": "olá", "message_reference": {"message_id": "1"}}`,
+			map[string]string{"Tipo": "", "Mensagem": "```\nolá\n```"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f, s := newForbidden(t)
+			s.Respond("GET", forbiddenPath+"/60", 200, tt.message)
+			f.onMessage(s.GuildMessage(t, guildMessage("21", 60, "")))
+			alert := body[alertBody](t, s, "POST", logPath)
+			for name, want := range tt.want {
+				if got := alert.field(name); got != want {
+					t.Errorf("%s: Esperado %q, Encontrado %q", name, want, got)
+				}
+			}
+		})
 	}
 }

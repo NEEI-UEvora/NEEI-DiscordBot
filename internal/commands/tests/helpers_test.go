@@ -31,6 +31,7 @@ const (
 	memberPath = "/guilds/" + testGuildID + "/members/" + testTargetID
 	banPath    = "/guilds/" + testGuildID + "/bans/" + testTargetID
 	guildPath  = "/guilds/" + testGuildID
+	botPath    = guildPath + "/members/" + testAppID
 )
 
 // Cargos do servidor de teste, do mais baixo para o mais alto
@@ -38,6 +39,7 @@ const (
 	roleMember  = "901"
 	roleSupport = "902"
 	roleBoard   = "903"
+	roleBot     = "904"
 )
 
 // people descreve quem usa um comando e quem o sofre
@@ -46,6 +48,7 @@ type people struct {
 	permissions         string // permissões do moderador no canal
 	owner               string // dono do servidor
 	targetLeft          bool   // o alvo já não está no servidor
+	botRole             string // cargo do bot, roleBot por omissão
 	guildStatus         int    // resposta do Discord ao pedido dos cargos, 200 por omissão
 }
 
@@ -71,6 +74,11 @@ func channelOption(name, id string) option {
 	return option{name, discord.ApplicationCommandOptionTypeChannel, id}
 }
 
+// respondBot define o cargo do bot no servidor
+func respondBot(s *discordtest.Server, role string) {
+	s.Respond(http.MethodGet, botPath, http.StatusOK, fmt.Sprintf(`{"user": {"id": %q, "username": "bot"}, "roles": [%q]}`, testAppID, role))
+}
+
 // runCommand executa o handler de um comando, invocado pelo moderador de teste
 func runCommand(t *testing.T, s *discordtest.Server, cfg *config.Config, name string, options ...option) {
 	t.Helper()
@@ -84,8 +92,10 @@ func runCommandAs(t *testing.T, s *discordtest.Server, cfg *config.Config, p peo
 	s.Respond(http.MethodGet, guildPath, cmp.Or(p.guildStatus, http.StatusOK), fmt.Sprintf(`{"id": %q, "owner_id": %q, "roles": [
 		{"id": %q, "position": 1, "permissions": "0"},
 		{"id": %q, "position": 2, "permissions": "0"},
-		{"id": %q, "position": 3, "permissions": "0"}
-	]}`, testGuildID, p.owner, roleMember, roleSupport, roleBoard))
+		{"id": %q, "position": 3, "permissions": "0"},
+		{"id": %q, "position": 4, "permissions": "0"}
+	]}`, testGuildID, p.owner, roleMember, roleSupport, roleBoard, roleBot))
+	respondBot(s, cmp.Or(p.botRole, roleBot))
 
 	type object = map[string]any
 	members := object{testModID: object{"roles": []string{p.modRole}, "permissions": p.permissions}}

@@ -25,8 +25,9 @@ const (
 	msgBotForbidden = "O bot não tem permissão para isto. O cargo dele tem de estar acima dos cargos do membro."
 )
 
-// CheckRank devolve uma mensagem de erro se quem usou o bot não estiver acima do membro.
-// O Discord só compara o membro com o cargo do bot, por isso esta verificação é nossa.
+// CheckRank devolve uma mensagem de erro se quem usou o bot, ou o próprio bot, não estiver acima do membro.
+// O Discord só compara o membro com o cargo do bot, por isso a primeira verificação é nossa. A segunda evita
+// avisar o membro de um castigo que o Discord ia recusar.
 func CheckRank(e Interaction, target discord.Member) string {
 	guild, err := e.Client().Rest.GetGuild(*e.GuildID(), false)
 	if err != nil {
@@ -43,6 +44,16 @@ func CheckRank(e Interaction, target discord.Member) string {
 	targetRank := moderation.NewRank(target.User.ID == guild.OwnerID, target.RoleIDs, positions)
 	if !actorRank.Above(targetRank) {
 		return msgHigherRank
+	}
+
+	self, err := e.Client().Rest.GetMember(*e.GuildID(), e.Client().ApplicationID)
+	if err != nil {
+		// Sem saber os cargos do bot, deixamos o Discord decidir
+		log.Warn().Err(err).Str("component", "checkRank").Msg("Não foi possível ler os cargos do bot.")
+		return ""
+	}
+	if !moderation.NewRank(false, self.RoleIDs, positions).Above(targetRank) {
+		return msgBotForbidden
 	}
 	return ""
 }

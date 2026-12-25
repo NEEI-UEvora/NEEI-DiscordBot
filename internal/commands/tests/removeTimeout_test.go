@@ -31,8 +31,9 @@ func removeTimeout(t *testing.T, s *discordtest.Server, targetRole string, until
 	t.Helper()
 	respondNotice(s)
 	s.Respond(http.MethodGet, guildPath, http.StatusOK, fmt.Sprintf(`{"id": %q, "owner_id": "999", "roles": [
-		{"id": %q, "position": 1}, {"id": %q, "position": 2}, {"id": %q, "position": 3}
-	]}`, testGuildID, roleMember, roleSupport, roleBoard))
+		{"id": %q, "position": 1}, {"id": %q, "position": 2}, {"id": %q, "position": 3}, {"id": %q, "position": 4}
+	]}`, testGuildID, roleMember, roleSupport, roleBoard, roleBot))
+	respondBot(s, roleBot)
 
 	type object = map[string]any
 	options := []option{userOption("membro", testTargetID)}
@@ -68,7 +69,7 @@ func TestRemoveTimeout(t *testing.T) {
 		s := discordtest.New(t)
 		removeTimeout(t, s, roleMember, muted, "engano")
 
-		checkRequests(t, s, "GET "+guildPath, "PATCH "+memberPath, "POST "+logPath, "PATCH "+replyPath)
+		checkRequests(t, s, "GET "+guildPath, "GET "+botPath, "PATCH "+memberPath, "POST "+logPath, "PATCH "+replyPath)
 		if r, _ := s.Find(http.MethodPatch, memberPath); r.Body != `{"communication_disabled_until":null}` {
 			t.Errorf("Pedido incorreto: %s", r.Body)
 		}

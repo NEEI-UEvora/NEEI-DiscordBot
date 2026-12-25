@@ -216,6 +216,7 @@ func takePendingBan(e *events.ComponentInteractionCreate, id snowflake.ID, msg s
 	})
 	if err != nil {
 		log.Error().Err(err).Str("component", "commandBan").Msg("Erro ao responder ao botão do ban. O membro não foi banido.")
+		ReplyError(e, "O membro não foi banido, usa /ban novamente.")
 		return Case{}, false
 	}
 	return request, true

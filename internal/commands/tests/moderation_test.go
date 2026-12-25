@@ -1,6 +1,7 @@
 package tests
 
 import (
+	"NEEI-DiscordBot/internal/commands"
 	"NEEI-DiscordBot/internal/discordtest"
 	"net/http"
 	"testing"
@@ -97,4 +98,51 @@ func TestModerationErrors(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestModerationBotRank verifica que o membro só é avisado se o bot o puder castigar
+func TestModerationBotRank(t *testing.T) {
+	const forbidden = "O bot não tem permissão para isto. O cargo dele tem de estar acima dos cargos do membro."
+
+	for _, cmd := range moderationCommands {
+		options := append([]option{userOption("membro", testTargetID)}, cmd.options...)
+
+		for name, target := range map[string]string{"igual": roleSupport, "abaixo": roleBoard} {
+			t.Run(cmd.name+" "+name, func(t *testing.T) {
+				s := discordtest.New(t)
+				respondNotice(s)
+				punish(t, s, people{modRole: roleBot, targetRole: target, permissions: "0", owner: "999", botRole: roleSupport}, cmd.name, options...)
+
+				if content := lastReply(t, s).text(); content != forbidden {
+					t.Errorf("Resposta incorreta: %q", content)
+				}
+				for _, r := range s.Requests() {
+					if r.Path == dmPath || r.Method == cmd.method && r.Path == cmd.path {
+						t.Errorf("Pedido inesperado: %s %s", r.Method, r.Path)
+					}
+				}
+			})
+		}
+
+		t.Run(cmd.name+" bot desconhecido", func(t *testing.T) {
+			s := discordtest.New(t)
+			// O runCommandAs define o bot, por isso trocamos a resposta quando o servidor é lido
+			s.After(http.MethodGet, guildPath, func() { s.Respond(http.MethodGet, botPath, http.StatusInternalServerError, "{}") })
+			punish(t, s, defaultPeople, cmd.name, options...)
+			if _, done := s.Find(cmd.method, cmd.path); !done {
+				t.Error("Sem saber o cargo do bot, a decisão devia ser do Discord.")
+			}
+		})
+	}
+}
+
+// TestBanConfirmResponseFails verifica que quem confirma sabe que o membro não foi banido
+func TestBanConfirmResponseFails(t *testing.T) {
+	s := discordtest.New(t)
+	askBan(t, s)
+	s.Respond(http.MethodPost, clickPath, http.StatusInternalServerError, "{}")
+	click(t, s, moderationConfig(), "ban_confirmar:"+banID)
+
+	checkBanned(t, s, false)
+	checkLastReply(t, s, commands.ColorError, "O membro não foi banido, usa /ban novamente.")
 }
