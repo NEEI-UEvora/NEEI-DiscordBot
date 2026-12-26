@@ -177,7 +177,7 @@ Se o comando tiver opções, testa também o nome, o tipo e a obrigatoriedade de
 - [ ] Experimentei a alteração num servidor de testes
 - [ ] O comando novo tem um teste
 - [ ] Não há tokens, segredos nem `fmt.Println`
-- [ ] Atualizei o README, se mudei comandos, permissões ou configuração
+- [ ] Atualizei o README e os [guias](docs/README.md), se mudei comandos, permissões ou configuração
 - [ ] A descrição explica o que mudou e porquê
 
 ## Publicar uma versão

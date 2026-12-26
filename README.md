@@ -171,6 +171,10 @@ docker compose down      # parar
 
 O Watchtower do site do NEEI vigia a imagem e instala as versões novas. O processo para publicar uma versão está no [guia de contribuição](CONTRIBUTING.md#publicar-uma-versão).
 
+## Documentação
+
+Os [guias](docs/README.md) explicam como a equipa usa a moderação, os tickets e os links, como o código está organizado, como funcionam os testes e o que verificar quando algo falha.
+
 ## Contribuir
 
 Lê o [guia de contribuição](CONTRIBUTING.md) antes de abrires um pull request. Para comunicares um erro ou sugerires uma funcionalidade, segue a [política de issues](ISSUES.md). As falhas de segurança são comunicadas em privado, como explica a [política de segurança](SECURITY.md).
